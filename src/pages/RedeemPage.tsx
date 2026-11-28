@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
-import { HONORS_API_BASE, honorsPath, redeemPath } from "~/config/honors";
+import {
+  HONORS_API_BASE,
+  badgeLabel,
+  honorsPath,
+  redeemPath,
+  type SiteBadgeDefinition,
+} from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
 
 const SAVED_PLAQUE_KEY = "diceframe:honors:savedPlaque";
@@ -17,7 +23,12 @@ function readSavedPlaque(): SavedPlaque | null {
     const raw = window.localStorage.getItem(SAVED_PLAQUE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedPlaque>;
-    if (typeof parsed.token === "string" && parsed.token.startsWith("DFB1.") && parsed.id && parsed.name) {
+    if (
+      typeof parsed.token === "string" &&
+      parsed.token.startsWith("DFB1.") &&
+      parsed.id &&
+      parsed.name
+    ) {
       return { token: parsed.token, id: String(parsed.id), name: String(parsed.name) };
     }
   } catch {
@@ -39,17 +50,31 @@ function writeSavedPlaque(plaque: SavedPlaque | null): void {
   }
 }
 
+function formatEdition(n?: number): string {
+  if (!n || n <= 0) return "";
+  return `#${String(n).padStart(4, "0")}`;
+}
+
 interface RedeemResult {
   token: string;
   holder: {
     id: string;
     name: string;
     badges: string[];
+    editions?: Record<string, number>;
     is_public: boolean;
     wall_status?: string;
     iat: number;
   };
 }
+
+const FALLBACK_BADGE_NAMES: Record<string, { zh: string; en: string }> = {
+  pioneer: { zh: "先驱者", en: "Pioneer" },
+  world_weaver: { zh: "世界编织者", en: "World Weaver" },
+  chronicler: { zh: "吟游诗人", en: "Chronicler" },
+  arcane_forger: { zh: "工坊匠人", en: "Arcane Forger" },
+  voyage_mark: { zh: "启航印记", en: "Voyage Mark" },
+};
 
 const copy = {
   zh: {
@@ -58,23 +83,27 @@ const copy = {
     lead: "输入活动或社区共创获得的兑换码，定制专属署名并获取可在 DiceFrame 客户端点亮的勋章领取码。",
     tabRedeem: "兑换勋章",
     tabRecover: "找回领取码",
-    codeLabel: "兑换码",
+    codeLabel: "活动兑换码",
     codePlaceholder: "例如：DF-K7M2-9X4P-Q8V3",
     nameLabel: "刻在勋章上的署名",
     namePlaceholder: "输入你希望展示的昵称（1~20 字，请勿包含链接或联系方式）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
-    pendingNotice: "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
+    pendingNotice:
+      "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，合并到同一张铭牌",
     mergeHelpLabel: "什么是合并到同一张铭牌？",
     mergeHelpBody:
-      "每位玩家在荣誉殿堂拥有一个个人专属编号（如 DF-0001，代表你的个人铭牌而非单枚勋章序号）。第一次兑换无需勾选；以后获得第 2 枚、第 3 枚勋章时勾选此项并粘贴旧的 DFB1. 领取码，新勋章会自动归集到你的同一个编号下，在客户端一起点亮、在荣誉墙同一张卡片展示。",
+      "每枚勋章都有独立的藏品获得序号（如 先驱者 #0001），同时你在荣誉殿堂拥有一个个人铭牌号（如 DF-0001）。第一次兑换无需勾选；以后获得第 2 枚、第 3 枚勋章时勾选此项并粘贴旧的 DFB1. 领取码，即可把所有勋章收纳到你的同一张铭牌下，各自保留独立藏品序号。",
     mergePlaceholder: "可选：粘贴你之前的 DFB1. 勋章领取码",
+    savedBanner: (name: string, id: string) =>
+      `已自动识别本机保存的铭牌「${name} (${id})」，新兑换的勋章将自动合并到同一块铭牌中。`,
+    switchNewPlaque: "改用新铭牌",
     faqTitle: "常见问题",
     faqItems: [
       {
-        q: "DF-0001 是某枚勋章的序号吗？",
-        a: "不是。DF-xxxx 是你在 DiceFrame 荣誉殿堂的个人铭牌编号，你之后收藏的所有勋章都可以挂在这个专属编号下。",
+        q: "勋章编号（#0001）和个人铭牌号（DF-0001）有什么区别？",
+        a: "每枚勋章都有按领取顺序发放的独立藏品序号（例如 先驱者 #0001 代表你是全球第 1 位先驱者），会刻在勋章背面；DF-xxxx 则是你在荣誉殿堂的个人铭牌编号，用于把你收藏的多枚勋章归集在同一张卡片里。",
       },
       {
         q: "活动兑换码和 DFB1. 领取码有什么区别？",
@@ -85,16 +114,13 @@ const copy = {
         a: "在。只要保存好 DFB1. 领取码（或用个人兑换码在本页「找回领取码」），随时可以重新粘贴恢复。",
       },
     ],
-    savedBanner: (name: string, id: string) =>
-      `已自动识别本机保存的铭牌「${name} (${id})」，新兑换的勋章将自动合并到同一块铭牌中。`,
-    switchNewPlaque: "改用新铭牌",
     submitRedeem: "兑换并生成领取码",
     submitRecover: "找回领取码",
     working: "正在处理…",
     resultTitle: "纪念勋章领取码已生成",
     resultHolder: "授予署名",
-    resultSerial: "专属编号",
-    resultBadges: "包含勋章",
+    resultSerial: "个人铭牌号",
+    resultBadges: "已获得勋章与藏品序号",
     copyBtn: "一键复制领取码",
     copiedBtn: "已复制到剪贴板",
     nextStep:
@@ -109,7 +135,8 @@ const copy = {
       code_expired: "该限时活动兑换码已过期。",
       code_exhausted: "该活动兑换码已领完。",
       already_claimed_campaign: "你已经领取过该活动兑换码，无需重复领取。",
-      campaign_code_no_recover: "全服通用活动码无法用于找回个人铭牌，请使用个人专属兑换码或妥善保存你的 DFB1. 领取码。",
+      campaign_code_no_recover:
+        "全服通用活动码无法用于找回个人铭牌，请使用个人专属兑换码或妥善保存你的 DFB1. 领取码。",
     } as Record<string, string>,
   },
   en: {
@@ -118,23 +145,28 @@ const copy = {
     lead: "Enter your event or contributor code to personalize your plaque and get a badge code for DiceFrame.",
     tabRedeem: "Redeem Badges",
     tabRecover: "Recover Badge Code",
-    codeLabel: "Redemption code",
+    codeLabel: "Event redemption code",
     codePlaceholder: "e.g. DF-K7M2-9X4P-Q8V3",
     nameLabel: "Engraved display name",
     namePlaceholder: "Name to engrave on your plaque (1–20 chars, no links or contacts)",
     publicLabel: "Display my name on the community honors wall",
-    publicHint: "You will receive your badge code right away; public wall entries appear after review.",
-    pendingNotice: "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
+    publicHint:
+      "You will receive your badge code right away; public wall entries appear after review.",
+    pendingNotice:
+      "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "Merge into my existing plaque",
     mergeHelpLabel: "What does merging into the same plaque mean?",
     mergeHelpBody:
-      "Each member gets one personal serial ID (e.g. DF-0001, your personal plaque ID rather than a per-badge counter). Leave unchecked on your first redemption. When you earn a 2nd or 3rd badge later, check this box and paste your previous DFB1. badge code so all your badges stay unified under the same serial ID in both the client and the Honors Wall.",
+      "Each badge carries its own collector edition serial (e.g. Pioneer #0001), while DF-xxxx is your personal plaque ID. Leave unchecked on your first redemption; when you earn a 2nd or 3rd badge later, check this box and paste your previous DFB1. code so every badge stays grouped under your plaque with its own edition serial.",
     mergePlaceholder: "Optional: paste your previous DFB1. badge code",
+    savedBanner: (name: string, id: string) =>
+      `Recognized your saved plaque "${name} (${id})" on this browser — new badges will merge into it automatically.`,
+    switchNewPlaque: "Create new plaque instead",
     faqTitle: "Quick Guide",
     faqItems: [
       {
-        q: "Is DF-0001 a per-badge edition number?",
-        a: "No. DF-xxxx is your personal DiceFrame Honors plaque ID — all badges you earn later can be collected together under this same ID.",
+        q: "What is the difference between a badge edition (#0001) and plaque ID (DF-0001)?",
+        a: "Every badge has its own global collector edition number (e.g. Pioneer #0001 is the 1st Pioneer awarded), engraved on the back of that badge. DF-xxxx is your personal Honors plaque ID that groups all badges you collect.",
       },
       {
         q: "What is the difference between a redemption code and a DFB1. badge code?",
@@ -145,16 +177,13 @@ const copy = {
         a: "Yes. Keep your DFB1. badge code (or use Recover with a personal code) and paste it into any DiceFrame installation anytime.",
       },
     ],
-    savedBanner: (name: string, id: string) =>
-      `Recognized your saved plaque "${name} (${id})" on this browser — new badges will merge into it automatically.`,
-    switchNewPlaque: "Create new plaque instead",
     submitRedeem: "Redeem & Get Badge Code",
     submitRecover: "Recover Badge Code",
     working: "Processing...",
     resultTitle: "Your Badge Code Is Ready",
     resultHolder: "Awarded to",
-    resultSerial: "Serial No.",
-    resultBadges: "Badges",
+    resultSerial: "Plaque ID",
+    resultBadges: "Badges & Edition Numbers",
     copyBtn: "Copy Badge Code",
     copiedBtn: "Copied",
     nextStep:
@@ -165,11 +194,13 @@ const copy = {
     errNetwork: "Unable to connect right now. Please try again shortly.",
     errMap: {
       code_not_found: "Redemption code not found. Please check your input.",
-      code_already_claimed: "This personal code has already been claimed. Switch to Recover if it belongs to you.",
+      code_already_claimed:
+        "This personal code has already been claimed. Switch to Recover if it belongs to you.",
       code_expired: "This limited-time event code has expired.",
       code_exhausted: "This campaign code has reached its redemption limit.",
       already_claimed_campaign: "You have already redeemed this campaign code.",
-      campaign_code_no_recover: "Shared campaign codes cannot recover a personal plaque; please use a personal code or keep your DFB1. badge code.",
+      campaign_code_no_recover:
+        "Shared campaign codes cannot recover a personal plaque; please use a personal code or keep your DFB1. badge code.",
     } as Record<string, string>,
   },
 } as const;
@@ -186,6 +217,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [showMergeHelp, setShowMergeHelp] = useState(false);
   const [existingToken, setExistingToken] = useState("");
   const [savedPlaque, setSavedPlaque] = useState<SavedPlaque | null>(null);
+  const [catalogMap, setCatalogMap] = useState<Map<string, SiteBadgeDefinition>>(() => new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
@@ -199,7 +231,29 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       setShowMerge(true);
       setDisplayName((prev) => prev || saved.name);
     }
+    let active = true;
+    fetch(`${HONORS_API_BASE}/api/honors?page=1&limit=1`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { catalog?: SiteBadgeDefinition[] } | null) => {
+        if (active && payload?.catalog?.length) {
+          setCatalogMap(new Map(payload.catalog.map((b) => [b.id, b])));
+        }
+      })
+      .catch(() => {
+        // Fallback badge names handle offline gracefully
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  function resolveBadgeName(badgeId: string): string {
+    const fromCatalog = catalogMap.get(badgeId);
+    if (fromCatalog) return badgeLabel(fromCatalog, language, badgeId);
+    const fb = FALLBACK_BADGE_NAMES[badgeId];
+    if (fb) return language === "en" ? fb.en : fb.zh;
+    return badgeId;
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -289,20 +343,20 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
           </div>
         </section>
 
-        <section className="page-shell pb-20 pt-8">
+        <section className="page-shell pb-20 pt-8 text-[#0f1f2e]">
           <div className="mx-auto max-w-2xl space-y-6">
             {/* Mode Switcher */}
-            <div className="flex gap-2 rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-1.5">
+            <div className="flex gap-2 rounded-xl border border-[#c6dcde] bg-white p-1.5 shadow-xs">
               <button
                 type="button"
                 onClick={() => {
                   setMode("redeem");
                   setError("");
                 }}
-                className={`flex-1 cursor-pointer rounded-lg px-4 py-2.5 text-sm font-medium transition ${
+                className={`flex-1 cursor-pointer rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
                   mode === "redeem"
-                    ? "bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)] ring-1 ring-[rgba(215,179,91,0.45)]"
-                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                    ? "bg-[#0f2438] text-[#f7de9c] shadow-xs"
+                    : "text-[#3d5460] hover:bg-[#f1f7f7] hover:text-[#0b1826]"
                 }`}
               >
                 {t.tabRedeem}
@@ -313,23 +367,23 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   setMode("recover");
                   setError("");
                 }}
-                className={`flex-1 cursor-pointer rounded-lg px-4 py-2.5 text-sm font-medium transition ${
+                className={`flex-1 cursor-pointer rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
                   mode === "recover"
-                    ? "bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)] ring-1 ring-[rgba(215,179,91,0.45)]"
-                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                    ? "bg-[#0f2438] text-[#f7de9c] shadow-xs"
+                    : "text-[#3d5460] hover:bg-[#f1f7f7] hover:text-[#0b1826]"
                 }`}
               >
                 {t.tabRecover}
               </button>
             </div>
 
-            {/* Form Card */}
+            {/* Form Card — Crisp High-Contrast Light Surface */}
             <form
               onSubmit={onSubmit}
-              className="space-y-5 rounded-2xl border border-[var(--line)] bg-[var(--ink-panel)] p-6 shadow-xl"
+              className="space-y-5 rounded-2xl border border-[#c6dcde] bg-white p-6 shadow-sm"
             >
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-[var(--paper-pale)]">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-semibold text-[#0b1826]">
                   {t.codeLabel}
                 </label>
                 <input
@@ -338,14 +392,14 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   onChange={(e) => setCode(e.target.value)}
                   placeholder={t.codePlaceholder}
                   autoComplete="off"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--ink)] px-3.5 py-2.5 font-mono text-sm text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                  className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 font-mono text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                 />
               </div>
 
               {mode === "redeem" && (
                 <>
                   {savedPlaque && showMerge && existingToken === savedPlaque.token && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(215,179,91,0.45)] bg-[rgba(215,179,91,0.12)] px-3.5 py-2.5 text-xs text-[var(--gold-bright)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9be7b] bg-[#fdf7e7] px-3.5 py-2.5 text-xs text-[#6e4b0e]">
                       <span>{t.savedBanner(savedPlaque.name, savedPlaque.id)}</span>
                       <button
                         type="button"
@@ -354,15 +408,15 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                           setExistingToken("");
                           setDisplayName("");
                         }}
-                        className="shrink-0 cursor-pointer rounded border border-[rgba(215,179,91,0.5)] px-2 py-0.5 text-[11px] hover:bg-[rgba(215,179,91,0.2)]"
+                        className="shrink-0 cursor-pointer rounded border border-[#c8a350] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#6e4b0e] hover:bg-[#faf0d3]"
                       >
                         {t.switchNewPlaque}
                       </button>
                     </div>
                   )}
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-[var(--paper-pale)]">
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-semibold text-[#0b1826]">
                       {t.nameLabel}
                     </label>
                     <input
@@ -371,33 +425,31 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder={t.namePlaceholder}
-                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--ink)] px-3.5 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                      className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--line)] bg-[rgba(7,17,29,0.55)] p-3.5">
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#d6e5e7] bg-[#f5fafa] p-3.5">
                     <input
                       type="checkbox"
                       checked={isPublic}
                       onChange={(e) => setIsPublic(e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-[var(--gold)]"
+                      className="mt-1 h-4 w-4 accent-[#0f2438]"
                     />
                     <span className="space-y-0.5 text-sm">
-                      <span className="block font-medium text-[var(--paper-pale)]">
-                        {t.publicLabel}
-                      </span>
-                      <span className="block text-xs text-[var(--muted)]">{t.publicHint}</span>
+                      <span className="block font-semibold text-[#0b1826]">{t.publicLabel}</span>
+                      <span className="block text-xs text-[#465f6b]">{t.publicHint}</span>
                     </span>
                   </label>
 
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--muted)]">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#314a56]">
                         <input
                           type="checkbox"
                           checked={showMerge}
                           onChange={(e) => setShowMerge(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[var(--gold)]"
+                          className="h-3.5 w-3.5 accent-[#0f2438]"
                         />
                         <span>{t.mergeToggle}</span>
                       </label>
@@ -406,13 +458,13 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         onClick={() => setShowMergeHelp((v) => !v)}
                         aria-label={t.mergeHelpLabel}
                         title={t.mergeHelpLabel}
-                        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[rgba(215,179,91,0.55)] text-[11px] font-bold leading-none text-[var(--gold-bright)] transition hover:bg-[rgba(215,179,91,0.2)]"
+                        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[#a88233] bg-[#fdf7e7] text-[11px] font-bold leading-none text-[#7a5410] transition hover:bg-[#f7e9c2]"
                       >
                         ?
                       </button>
                     </div>
                     {showMergeHelp && (
-                      <p className="m-0 rounded-lg border border-[var(--line)] bg-[rgba(7,17,29,0.68)] px-3 py-2 text-xs leading-relaxed text-[var(--paper-pale)]">
+                      <p className="m-0 rounded-lg border border-[#d6e5e7] bg-[#f5fafa] px-3 py-2 text-xs leading-relaxed text-[#29414e]">
                         {t.mergeHelpBody}
                       </p>
                     )}
@@ -422,7 +474,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         value={existingToken}
                         onChange={(e) => setExistingToken(e.target.value)}
                         placeholder={t.mergePlaceholder}
-                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--ink)] px-3.5 py-2 font-mono text-xs text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                        className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2 font-mono text-xs text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                       />
                     )}
                   </div>
@@ -430,7 +482,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               )}
 
               {error && (
-                <div className="rounded-lg border border-[rgba(173,73,61,0.55)] bg-[rgba(173,73,61,0.16)] px-3.5 py-2.5 text-sm text-[#f7b7af]">
+                <div className="rounded-lg border border-[#e3a3a3] bg-[#fdf2f2] px-3.5 py-2.5 text-sm font-medium text-[#9b1c1c]">
                   {error}
                 </div>
               )}
@@ -438,74 +490,84 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full cursor-pointer rounded-lg bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--gold-bright)] disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full cursor-pointer rounded-xl bg-[#0f2438] px-4 py-3 text-sm font-semibold text-[#f7de9c] shadow-xs transition hover:bg-[#173552] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy
-                  ? t.working
-                  : mode === "redeem"
-                    ? t.submitRedeem
-                    : t.submitRecover}
+                {busy ? t.working : mode === "redeem" ? t.submitRedeem : t.submitRecover}
               </button>
             </form>
 
-            {/* Issued Credential Card */}
+            {/* Result Card — Solid Deep Jewel Navy for High Contrast & Collectible Feel */}
             {result && (
-              <div className="space-y-4 rounded-2xl border border-[rgba(215,179,91,0.5)] bg-[linear-gradient(145deg,rgba(215,179,91,0.12),rgba(16,35,49,0.92))] p-6 shadow-xl">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="m-0 font-[var(--font-title)] text-lg font-semibold text-[var(--gold-bright)]">
+              <div className="space-y-4 rounded-2xl border border-[#b8923f] bg-[#0c1b2c] p-6 text-[#f2f6f7] shadow-lg">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-3.5">
+                  <h2 className="m-0 font-[var(--font-title)] text-lg font-semibold text-[#f8df9b]">
                     {t.resultTitle}
                   </h2>
-                  <span className="rounded-full border border-[rgba(215,179,91,0.45)] px-3 py-0.5 font-mono text-xs text-[var(--gold-bright)]">
-                    NO. {result.holder.id}
+                  <span className="rounded-full border border-[#d7b35b]/60 bg-[#d7b35b]/15 px-3 py-0.5 font-mono text-xs font-semibold text-[#f8df9b]">
+                    {result.holder.id}
                   </span>
                 </div>
 
-                <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs text-[var(--muted)]">{t.resultHolder}</dt>
-                    <dd className="m-0 font-semibold text-[var(--paper-pale)]">
+                    <dt className="text-xs font-medium text-[#9eb4c0]">{t.resultHolder}</dt>
+                    <dd className="mt-1 ml-0 text-base font-semibold text-white">
                       {result.holder.name}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-[var(--muted)]">{t.resultSerial}</dt>
-                    <dd className="m-0 font-mono text-[var(--paper-pale)]">{result.holder.id}</dd>
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <dt className="text-xs text-[var(--muted)]">{t.resultBadges}</dt>
-                    <dd className="m-0 font-mono text-xs text-[var(--cyan-bright)]">
-                      {result.holder.badges.join(", ")}
+                    <dt className="text-xs font-medium text-[#9eb4c0]">{t.resultSerial}</dt>
+                    <dd className="mt-1 ml-0 font-mono text-base font-semibold text-white">
+                      {result.holder.id}
                     </dd>
                   </div>
                 </dl>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#9eb4c0]">{t.resultBadges}</div>
+                  <div className="flex flex-wrap gap-2">
+                    {result.holder.badges.map((bid) => {
+                      const ed = formatEdition(result.holder.editions?.[bid]);
+                      return (
+                        <span
+                          key={bid}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#d7b35b]/55 bg-[#d7b35b]/15 px-3 py-1 text-xs font-semibold text-[#fce5a6]"
+                        >
+                          <span>{resolveBadgeName(bid)}</span>
+                          {ed && <span className="font-mono text-[#7ce6df]">{ed}</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <textarea
                   readOnly
                   rows={3}
                   value={result.token}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="w-full resize-none rounded-lg border border-[var(--line)] bg-[var(--ink)] p-3 font-mono text-xs text-[var(--paper)]"
+                  className="w-full resize-none rounded-xl border border-white/15 bg-[#060f1a] p-3.5 font-mono text-xs leading-relaxed text-[#e8f1f5] outline-none"
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <button
                     type="button"
                     onClick={copyToken}
-                    className="cursor-pointer rounded-lg bg-[var(--gold)] px-4 py-2 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--gold-bright)]"
+                    className="cursor-pointer rounded-lg bg-[#e2bc63] px-4 py-2 text-sm font-semibold text-[#0b1826] transition hover:bg-[#f2d07b]"
                   >
                     {copied ? t.copiedBtn : t.copyBtn}
                   </button>
                   <a
                     href={honorsPath(language)}
-                    className="text-sm text-[var(--cyan-bright)] hover:underline"
+                    className="text-sm font-medium text-[#8be6df] hover:text-[#b6f3ee] hover:underline"
                   >
                     {t.wallLink} →
                   </a>
                 </div>
 
-                <p className="m-0 text-xs text-[var(--muted)]">{t.nextStep}</p>
+                <p className="m-0 text-xs leading-relaxed text-[#b9ccd6]">{t.nextStep}</p>
                 {result.holder.is_public && result.holder.wall_status === "pending" && (
-                  <p className="m-0 rounded-lg border border-[rgba(85,185,189,0.35)] bg-[rgba(85,185,189,0.1)] px-3 py-2 text-xs text-[var(--cyan-bright)]">
+                  <p className="m-0 rounded-lg border border-[#55b9bd]/45 bg-[#55b9bd]/15 px-3.5 py-2.5 text-xs leading-relaxed text-[#c6f5f2]">
                     {t.pendingNotice}
                   </p>
                 )}

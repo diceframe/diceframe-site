@@ -16,6 +16,12 @@ interface WallHolder {
   id: string;
   name: string;
   badges: string[];
+  editions?: Record<string, number>;
+}
+
+function formatEdition(n?: number): string {
+  if (!n || n <= 0) return "";
+  return `#${String(n).padStart(4, "0")}`;
 }
 
 interface WallApiResponse {
@@ -548,15 +554,19 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         </span>
                       </div>
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {visibleBadges.map((bid) => (
-                          <span
-                            key={bid}
-                            title={pickBadgeField(catalogMap.get(bid)?.description, language)}
-                            className="rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-medium text-[#7a5410]"
-                          >
-                            {badgeLabel(catalogMap.get(bid), language, bid)}
-                          </span>
-                        ))}
+                        {visibleBadges.map((bid) => {
+                          const ed = formatEdition(holder.editions?.[bid]);
+                          return (
+                            <span
+                              key={bid}
+                              title={pickBadgeField(catalogMap.get(bid)?.description, language)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-medium text-[#7a5410]"
+                            >
+                              <span>{badgeLabel(catalogMap.get(bid), language, bid)}</span>
+                              {ed && <span className="font-mono text-[10px] text-[#1d616b]">{ed}</span>}
+                            </span>
+                          );
+                        })}
                         {hiddenCount > 0 && (
                           <span className="rounded-full border border-[#bdd1d4] bg-[#eef5f6] px-2 py-0.5 text-[11px] font-medium text-[#314a56]">
                             {t.moreBadges(hiddenCount)}
@@ -637,6 +647,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
               {selectedHolder.badges.map((bid) => {
                 const badgeDef = catalogMap.get(bid);
                 const desc = pickBadgeField(badgeDef?.description, language);
+                const ed = formatEdition(selectedHolder.editions?.[bid]);
                 return (
                   <div
                     key={bid}
@@ -644,8 +655,13 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   >
                     {badgeDef && <MiniBadgeGlyph badge={badgeDef} />}
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-[#0b1826]">
-                        {badgeLabel(badgeDef, language, bid)}
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#0b1826]">
+                        <span>{badgeLabel(badgeDef, language, bid)}</span>
+                        {ed && (
+                          <span className="rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#7a5410]">
+                            NO. {ed.slice(1)}
+                          </span>
+                        )}
                       </div>
                       {desc && <p className="mt-0.5 mb-0 text-xs leading-relaxed text-[#3d5460]">{desc}</p>}
                     </div>

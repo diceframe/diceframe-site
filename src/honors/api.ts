@@ -277,12 +277,34 @@ async function sha256Hex(text: string): Promise<string> {
     .join("");
 }
 
+function normalizeEditions(ed?: Record<string, number>): Record<string, number> | undefined {
+  if (!ed) return undefined;
+  const keys = Object.keys(ed)
+    .filter((k) => BADGE_ID_RE.test(k) && Number.isInteger(ed[k]) && ed[k] > 0)
+    .sort();
+  if (!keys.length) return undefined;
+  const out: Record<string, number> = {};
+  for (const k of keys) out[k] = ed[k];
+  return out;
+}
+
 function canonicalPayloadJson(payload: {
   id: string;
   name: string;
   badges: string[];
   iat: number;
+  ed?: Record<string, number>;
 }): string {
+  const ed = normalizeEditions(payload.ed);
+  if (ed) {
+    return JSON.stringify({
+      badges: payload.badges,
+      ed,
+      iat: payload.iat,
+      id: payload.id,
+      name: payload.name,
+    });
+  }
   return JSON.stringify({
     badges: payload.badges,
     iat: payload.iat,
@@ -292,7 +314,7 @@ function canonicalPayloadJson(payload: {
 }
 
 async function signToken(
-  payload: { id: string; name: string; badges: string[]; iat: number },
+  payload: { id: string; name: string; badges: string[]; iat: number; ed?: Record<string, number> },
   privateKeyB64Url: string,
 ): Promise<string> {
   const keyBytes = b64urlDecode(privateKeyB64Url);
@@ -308,6 +330,63 @@ async function signToken(
   const signingInput = new TextEncoder().encode(`${TOKEN_PREFIX}.${payloadSegment}`);
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, signingInput));
   return `${TOKEN_PREFIX}.${payloadSegment}.${b64urlEncode(signature)}`;
+}
+
+async function loadHolderEditions(
+  db: D1DatabaseLike,
+  holderId: string,
+): Promise<Record<string, number>> {
+  try {
+    const res = await db
+      .prepare("SELECT badge_id, edition_no FROM badge_editions WHERE holder_id = ?")
+      .bind(holderId)
+      .all<{ badge_id: string; edition_no: number }>();
+    const out: Record<string, number> = {};
+    for (const row of res.results || []) {
+      if (row.badge_id && Number(row.edition_no) > 0) {
+        out[row.badge_id] = Number(row.edition_no);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function ensureHolderEditions(
+  db: D1DatabaseLike,
+  holderId: string,
+  badges: string[],
+  now: number,
+): Promise<Record<string, number>> {
+  const existing = await loadHolderEditions(db, holderId);
+  for (const bid of badges) {
+    if (existing[bid]) continue;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const maxRow = await db
+        .prepare("SELECT COALESCE(MAX(edition_no), 0) AS max_ed FROM badge_editions WHERE badge_id = ?")
+        .bind(bid)
+        .first<{ max_ed: number }>();
+      const nextEd = Number(maxRow?.max_ed || 0) + 1;
+      try {
+        await db
+          .prepare(
+            "INSERT INTO badge_editions (badge_id, holder_id, edition_no, awarded_at) VALUES (?, ?, ?, ?)",
+          )
+          .bind(bid, holderId, nextEd, now)
+          .run();
+        existing[bid] = nextEd;
+        break;
+      } catch {
+        const recheck = await loadHolderEditions(db, holderId);
+        if (recheck[bid]) {
+          existing[bid] = recheck[bid];
+          break;
+        }
+      }
+    }
+  }
+  return existing;
 }
 
 function extractHolderIdFromToken(token: string): string | null {
@@ -560,16 +639,29 @@ async function handleRedeem(
       );
     }
     const candidateBadges = JSON.parse(candidate.badges_json) as string[];
-    const expectedExisting = await signToken(
-      {
-        id: candidate.holder_id,
-        name: candidate.display_name,
-        badges: candidateBadges,
-        iat: candidate.issued_at,
-      },
-      env.BADGE_PRIVATE_KEY,
-    );
-    if (expectedExisting !== existingToken) {
+    const candidateEditions = await loadHolderEditions(env.HONORS_DB, candidate.holder_id);
+    const [expectedWithEd, expectedLegacy] = await Promise.all([
+      signToken(
+        {
+          id: candidate.holder_id,
+          name: candidate.display_name,
+          badges: candidateBadges,
+          iat: candidate.issued_at,
+          ed: candidateEditions,
+        },
+        env.BADGE_PRIVATE_KEY,
+      ),
+      signToken(
+        {
+          id: candidate.holder_id,
+          name: candidate.display_name,
+          badges: candidateBadges,
+          iat: candidate.issued_at,
+        },
+        env.BADGE_PRIVATE_KEY,
+      ),
+    ]);
+    if (existingToken !== expectedWithEd && existingToken !== expectedLegacy) {
       return jsonResponse(
         { ok: false, code: "invalid_existing_token", error: "Existing credential signature verification failed." },
         403,
@@ -708,8 +800,10 @@ async function handleRedeem(
     }
   }
 
+  const editions = await ensureHolderEditions(env.HONORS_DB, finalHolderId, finalBadges, now);
+
   const token = await signToken(
-    { id: finalHolderId, name: displayName, badges: finalBadges, iat: finalIssuedAt },
+    { id: finalHolderId, name: displayName, badges: finalBadges, iat: finalIssuedAt, ed: editions },
     env.BADGE_PRIVATE_KEY,
   );
 
@@ -735,6 +829,7 @@ async function handleRedeem(
       id: finalHolderId,
       name: displayName,
       badges: finalBadges,
+      editions,
       is_public: Boolean(isPublic),
       wall_status: wallStatus,
       iat: finalIssuedAt,
@@ -794,8 +889,9 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
   }
 
   const badges = JSON.parse(holder.badges_json) as string[];
+  const editions = await ensureHolderEditions(env.HONORS_DB, holder.holder_id, badges, holder.issued_at);
   const token = await signToken(
-    { id: holder.holder_id, name: holder.display_name, badges, iat: holder.issued_at },
+    { id: holder.holder_id, name: holder.display_name, badges, iat: holder.issued_at, ed: editions },
     env.BADGE_PRIVATE_KEY,
   );
 
@@ -806,6 +902,7 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
       id: holder.holder_id,
       name: holder.display_name,
       badges,
+      editions,
       is_public: Boolean(holder.is_public),
       wall_status: holder.wall_status || "pending",
       iat: holder.issued_at,
@@ -831,17 +928,31 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
   }
 
   const modeById = new Map(catalog.map((b) => [b.id, b.wall_mode]));
-  const [holdersRes, revokedRes] = await Promise.all([
+  const [holdersRes, revokedRes, editionsRes] = await Promise.all([
     env.HONORS_DB.prepare(
       "SELECT holder_id, display_name, badges_json, is_public, wall_status FROM badge_holders WHERE revoked = 0 ORDER BY seq DESC",
     ).all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json" | "is_public" | "wall_status">>(),
     env.HONORS_DB.prepare("SELECT holder_id FROM badge_holders WHERE revoked = 1").all<
       Pick<HolderRow, "holder_id">
     >(),
+    env.HONORS_DB.prepare("SELECT holder_id, badge_id, edition_no FROM badge_editions")
+      .all<{ holder_id: string; badge_id: string; edition_no: number }>()
+      .catch(() => ({ results: [] as Array<{ holder_id: string; badge_id: string; edition_no: number }> })),
   ]);
 
+  const editionsByHolder = new Map<string, Record<string, number>>();
+  for (const edRow of editionsRes.results || []) {
+    if (!edRow.holder_id || !edRow.badge_id || !Number(edRow.edition_no)) continue;
+    let map = editionsByHolder.get(edRow.holder_id);
+    if (!map) {
+      map = {};
+      editionsByHolder.set(edRow.holder_id, map);
+    }
+    map[edRow.badge_id] = Number(edRow.edition_no);
+  }
+
   const counters: Record<string, number> = {};
-  const listed: Array<{ id: string; name: string; badges: string[] }> = [];
+  const listed: Array<{ id: string; name: string; badges: string[]; editions?: Record<string, number> }> = [];
 
   for (const row of holdersRes.results || []) {
     let badges: string[] = [];
@@ -870,7 +981,19 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
     ) {
       continue;
     }
-    listed.push({ id: row.holder_id, name: row.display_name, badges: publicBadges });
+    const holderEds = editionsByHolder.get(row.holder_id);
+    const filteredEds: Record<string, number> = {};
+    if (holderEds) {
+      for (const bid of publicBadges) {
+        if (holderEds[bid]) filteredEds[bid] = holderEds[bid];
+      }
+    }
+    listed.push({
+      id: row.holder_id,
+      name: row.display_name,
+      badges: publicBadges,
+      ...(Object.keys(filteredEds).length ? { editions: filteredEds } : {}),
+    });
   }
 
   if (sortMode === "most") {
