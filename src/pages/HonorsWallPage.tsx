@@ -7,7 +7,9 @@ import {
   badgeLabel,
   honorsPath,
   pickBadgeField,
+  redeemCodeUrl,
   redeemPath,
+  type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
@@ -24,6 +26,16 @@ function formatEdition(n?: number): string {
   return `#${String(n).padStart(4, "0")}`;
 }
 
+function formatCampaignExpiry(expiresAt: number | null, language: SiteLanguage): string {
+  if (!expiresAt) return language === "en" ? "Open Event" : "长期开放";
+  const d = new Date(expiresAt * 1000);
+  if (Number.isNaN(d.getTime())) return language === "en" ? "Open Event" : "长期开放";
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return language === "en" ? `Until ${y}-${m}-${day}` : `截止 ${y}-${m}-${day}`;
+}
+
 interface WallApiResponse {
   ok: boolean;
   page: number;
@@ -31,6 +43,7 @@ interface WallApiResponse {
   total: number;
   items: WallHolder[];
   counters: Record<string, number>;
+  campaigns?: PublicCampaign[];
   catalog: SiteBadgeDefinition[];
 }
 
@@ -64,6 +77,9 @@ const copy = {
     moreBadges: (n: number) => `+${n} 枚`,
     holderModalTitle: (count: number) => `共收藏 ${count} 枚公开勋章`,
     closeModal: "关闭",
+    campaignBadge: "全服活动开放中",
+    campaignCodeLabel: "公开兑换码",
+    campaignClaimCta: "一键领取 →",
     categories: {
       milestone: "启航与活动",
       creation: "创作与战报",
@@ -98,6 +114,9 @@ const copy = {
     moreBadges: (n: number) => `+${n}`,
     holderModalTitle: (count: number) => `${count} public badges collected`,
     closeModal: "Close",
+    campaignBadge: "Live Community Event",
+    campaignCodeLabel: "Public Code",
+    campaignClaimCta: "Claim Now →",
     categories: {
       milestone: "Milestones & Events",
       creation: "Creations & Stories",
@@ -190,6 +209,11 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   const data = wallState.data;
 
   const catalog = useMemo(() => data?.catalog ?? [], [data]);
+  const campaigns = useMemo(() => data?.campaigns ?? [], [data]);
+  const campaignByBadge = useMemo(
+    () => new Map(campaigns.map((c) => [c.badge_id, c])),
+    [campaigns],
+  );
   const catalogMap = useMemo(
     () => new Map(catalog.map((item) => [item.id, item])),
     [catalog],
@@ -270,6 +294,58 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
         {/* 主体区域位于浅青白纸面 (--paper-pale)，全程采用高对比度深墨色排版 */}
         <section className="page-shell space-y-10 pb-20 pt-10 text-[#0f1f2e]">
+          {/* 0. 全服公开纪念活动公告条（由 D1 honors_campaigns 动态控制） */}
+          {campaigns.length > 0 && (
+            <div className="space-y-3">
+              {campaigns.map((campaign) => {
+                const badgeDef = catalogMap.get(campaign.badge_id);
+                const title = language === "en" ? campaign.title_en || campaign.title_zh : campaign.title_zh || campaign.title_en;
+                const summary = language === "en" ? campaign.summary_en || campaign.summary_zh : campaign.summary_zh || campaign.summary_en;
+                return (
+                  <div
+                    key={campaign.slug}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-5 py-4 text-[#edf5f7] shadow-md"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                      {badgeDef && <MiniBadgeGlyph badge={badgeDef} />}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
+                            {t.campaignBadge}
+                          </span>
+                          <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2.5 py-0.5 text-[11px] text-[#9ec4d0]">
+                            {formatCampaignExpiry(campaign.expires_at, language)}
+                          </span>
+                        </div>
+                        <div className="font-[var(--font-title)] text-base font-semibold text-[#fff7e2]">
+                          {title}
+                        </div>
+                        {summary && (
+                          <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">{summary}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
+                        <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
+                        <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
+                          {campaign.code}
+                        </span>
+                      </div>
+                      <a
+                        href={redeemCodeUrl(language, campaign.code)}
+                        className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+                      >
+                        {t.campaignClaimCta}
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* 1. 勋章图鉴与说明 */}
           {catalog.length > 0 && (
             <div className="space-y-4">
@@ -325,6 +401,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   const desc = pickBadgeField(badge.description, language);
                   const obtain = pickBadgeField(badge.obtain_hint, language);
                   const countVal = data?.counters?.[badge.id] ?? 0;
+                  const liveCampaign = campaignByBadge.get(badge.id);
 
                   return (
                     <article
@@ -362,6 +439,22 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             <span className="font-semibold text-[#1d616b]">{t.obtainLabel}：</span>
                             {obtain}
                           </p>
+                        )}
+                        {liveCampaign && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dec485] bg-[#fdf7e7] px-2.5 py-1.5 text-[11px]"
+                          >
+                            <span className="font-mono font-semibold text-[#6e4b0e]">
+                              {liveCampaign.code}
+                            </span>
+                            <a
+                              href={redeemCodeUrl(language, liveCampaign.code)}
+                              className="font-semibold text-[#175761] underline decoration-[#175761]/40 underline-offset-2 hover:text-[#0b1826]"
+                            >
+                              {t.campaignClaimCta}
+                            </a>
+                          </div>
                         )}
                       </div>
                     </article>
