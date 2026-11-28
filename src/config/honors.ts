@@ -27,6 +27,7 @@ export interface SiteBadgeDefinition {
   subtitle?: Record<string, string>;
   description?: Record<string, string>;
   obtain_hint?: Record<string, string>;
+  image_url?: string;
 }
 
 export function pickBadgeField(

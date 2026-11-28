@@ -63,7 +63,7 @@ const COPY = {
   zh: {
     title: "作品投稿与勋章申请",
     subtitle:
-      "不需要进 QQ 群。如果你分享了跑团战报、创作了世界书/模组，或贡献了代码、翻译与插件，可以直接在这里提交链接；通过审核后我们会把兑换码私发给你。",
+      "如果你分享了跑团战报、创作了世界书/模组，或贡献了代码、翻译与插件，可以直接在这里提交链接；通过审核后我们会把兑换码私发给你。",
     openBtn: "展开投稿表单",
     closeBtn: "收起表单",
     badgeLabel: "申请勋章类型",
@@ -72,6 +72,7 @@ const COPY = {
       { id: "chronicler", label: "吟游诗人 — 跑团战报 / 教程 / 视频与二创" },
       { id: "arcane_forger", label: "工坊匠人 — 代码 / 翻译 / 插件 / 关键 Bug 定位" },
       { id: "pioneer", label: "先驱者 — 早期测试反馈与特别活动" },
+      { id: "other", label: "其他 — 其它活动或特别贡献（请在说明中注明）" },
     ],
     urlLabel: "作品或贡献链接",
     urlPlaceholder: "https://github.com/... 或 B站 / 小红书 / 帖文链接",
@@ -101,7 +102,7 @@ const COPY = {
   en: {
     title: "Submit Work or Apply for a Badge",
     subtitle:
-      "No group chat required. Share a link to your adventure module, lorebook, campaign chronicle, guide, code PR, translation, or plugin — once reviewed, we will send your redemption code privately.",
+      "Share a link to your adventure module, lorebook, campaign chronicle, guide, code PR, translation, or plugin — once reviewed, we will send your redemption code privately.",
     openBtn: "Open Submission Form",
     closeBtn: "Hide Form",
     badgeLabel: "Badge Category",
@@ -110,6 +111,7 @@ const COPY = {
       { id: "chronicler", label: "Chronicler — Campaign Chronicle, Guide or Fan Work" },
       { id: "arcane_forger", label: "Arcane Forger — Code, Translation, Plugin or Bug Fix" },
       { id: "pioneer", label: "Pioneer — Early Testing Feedback or Special Event" },
+      { id: "other", label: "Other — Other events or special contributions (specify in note)" },
     ],
     urlLabel: "Work or Contribution Link",
     urlPlaceholder: "https://github.com/... or public post / video URL",
