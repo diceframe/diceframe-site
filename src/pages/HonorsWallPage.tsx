@@ -47,7 +47,6 @@ const copy = {
     clearFilter: "查看全部名录",
     expandCodex: (n: number) => `展开全部勋章图鉴（共 ${n} 枚）`,
     collapseCodex: "收起部分图鉴",
-    modeCounter: "纪念印记 · 汇总计数",
     modeListed: "荣誉墙展示",
     prevPage: "上一页",
     nextPage: "下一页",
@@ -76,7 +75,6 @@ const copy = {
     clearFilter: "Show all",
     expandCodex: (n: number) => `Show all ${n} badges`,
     collapseCodex: "Show fewer",
-    modeCounter: "Milestone Mark · Aggregate",
     modeListed: "Honors Wall",
     prevPage: "Previous",
     nextPage: "Next",
@@ -91,7 +89,6 @@ const copy = {
 
 const THEME_COLORS: Record<string, { bg: string; rim: string; accent: string }> = {
   starlight: { bg: "#122b61", rim: "#e4c279", accent: "#fff1c7" },
-  lantern: { bg: "#641724", rim: "#dfa580", accent: "#ffe6d1" },
   celestial: { bg: "#174166", rim: "#d8b874", accent: "#bfe8ff" },
   crimson: { bg: "#761826", rim: "#e3ac6c", accent: "#ffdfba" },
   jade: { bg: "#114d3f", rim: "#9adac2", accent: "#e4fff5" },
@@ -126,13 +123,6 @@ function MiniBadgeGlyph({ badge }: { badge: SiteBadgeDefinition }) {
         <polygon points="24,16 30,27 18,27" fill="none" stroke={colors.rim} strokeWidth="1.3" />
       </>
     );
-  } else if (badge.id === "lantern_keeper" || badge.shape === "diamond") {
-    icon = (
-      <>
-        <path d="M19 18H29L27.5 30H20.5Z" fill="none" stroke={colors.rim} strokeWidth="1.6" />
-        <circle cx="24" cy="24" r="2.6" fill={colors.accent} />
-      </>
-    );
   } else if (badge.id === "world_weaver" || badge.shape === "coin") {
     icon = (
       <>
@@ -164,7 +154,7 @@ function MiniBadgeGlyph({ badge }: { badge: SiteBadgeDefinition }) {
   }
 
   return (
-    <svg viewBox="0 0 48 48" className="h-10 w-10 shrink-0 drop-shadow-md" aria-hidden="true">
+    <svg viewBox="0 0 48 48" className="h-10 w-10 shrink-0 drop-shadow-sm" aria-hidden="true">
       {outer}
       {icon}
     </svg>
@@ -278,7 +268,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
             <div className="mt-5">
               <a
                 href={redeemPath(language)}
-                className="inline-flex items-center rounded-lg border border-[rgba(215,179,91,0.5)] bg-[rgba(215,179,91,0.14)] px-4 py-2 text-sm font-medium text-[var(--gold-bright)] transition hover:bg-[rgba(215,179,91,0.24)]"
+                className="inline-flex items-center rounded-lg border border-[rgba(240,207,120,0.6)] bg-[rgba(215,179,91,0.18)] px-4 py-2 text-sm font-medium text-[#f7de9c] transition hover:bg-[rgba(215,179,91,0.28)]"
               >
                 {t.redeemCta}
               </a>
@@ -286,16 +276,17 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
           </div>
         </section>
 
-        <section className="page-shell space-y-10 pb-20 pt-8">
-          {/* 1. 勋章图鉴与说明（未来支持数十枚按系列浏览 + 折叠展开） */}
+        {/* 主体区域位于浅青白纸面 (--paper-pale)，全程采用高对比度深墨色排版 */}
+        <section className="page-shell space-y-10 pb-20 pt-10 text-[#0f1f2e]">
+          {/* 1. 勋章图鉴与说明 */}
           {catalog.length > 0 && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="m-0 font-[var(--font-title)] text-xl font-semibold text-[var(--paper-pale)]">
+                  <h2 className="m-0 font-[var(--font-title)] text-xl font-semibold text-[#0b1826]">
                     {t.codexTitle}
                   </h2>
-                  <p className="mt-1 mb-0 text-sm text-[var(--muted)]">{t.codexSubtitle}</p>
+                  <p className="mt-1 mb-0 text-sm text-[#3d5460]">{t.codexSubtitle}</p>
                 </div>
 
                 {codexCategories.length > 1 && (
@@ -306,10 +297,10 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         setCodexCategory("all");
                         setCodexExpanded(false);
                       }}
-                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                      className={`cursor-pointer rounded-full border px-3.5 py-1 text-xs font-medium transition ${
                         codexCategory === "all"
-                          ? "border-[var(--gold)] bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)]"
-                          : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]"
+                          ? "border-[#102331] bg-[#102331] text-[#f0cf78] shadow-sm"
+                          : "border-[#bdd1d4] bg-white text-[#233a47] hover:border-[#8e7134] hover:text-[#07111d]"
                       }`}
                     >
                       {t.filterAll} ({catalog.length})
@@ -322,10 +313,10 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                           setCodexCategory(cat);
                           setCodexExpanded(false);
                         }}
-                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                        className={`cursor-pointer rounded-full border px-3.5 py-1 text-xs font-medium transition ${
                           codexCategory === cat
-                            ? "border-[var(--gold)] bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)]"
-                            : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]"
+                            ? "border-[#102331] bg-[#102331] text-[#f0cf78] shadow-sm"
+                            : "border-[#bdd1d4] bg-white text-[#233a47] hover:border-[#8e7134] hover:text-[#07111d]"
                         }`}
                       >
                         {t.categories[cat] || cat}
@@ -335,7 +326,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
                 {visibleCodex.map((badge) => {
                   const isCounter = badge.wall_mode === "counter";
                   const isActive = !isCounter && badgeFilter === badge.id;
@@ -352,37 +343,37 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         setBadgeFilter((prev) => (prev === badge.id ? "" : badge.id));
                         setPage(1);
                       }}
-                      className={`flex gap-3.5 rounded-xl border p-4 transition ${
+                      className={`flex gap-3.5 rounded-xl border p-4 shadow-xs transition ${
                         isCounter ? "cursor-default" : "cursor-pointer"
                       } ${
                         isActive
-                          ? "border-[var(--gold)] bg-[rgba(215,179,91,0.12)] shadow-md"
-                          : "border-[var(--line)] bg-[var(--ink-panel)] hover:border-[rgba(215,179,91,0.45)]"
+                          ? "border-[#a87c24] bg-[#fdf7e7] ring-1 ring-[#d7b35b]/60"
+                          : "border-[#cde0e2] bg-white hover:border-[#9fb9be] hover:shadow-sm"
                       }`}
                     >
                       <MiniBadgeGlyph badge={badge} />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <strong className="font-[var(--font-title)] text-base text-[var(--paper-pale)]">
+                          <strong className="font-[var(--font-title)] text-base font-semibold text-[#0b1826]">
                             {badgeLabel(badge, language, badge.id)}
                           </strong>
-                          <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-[11px] text-[var(--muted)]">
+                          <span className="rounded-full border border-[#c7dbde] bg-[#f2f8f8] px-2 py-0.5 text-[11px] font-medium text-[#314a56]">
                             {isCounter ? t.counterLit(countVal) : t.modeListed}
                           </span>
                         </div>
                         {subtitle && (
-                          <div className="text-xs font-medium text-[var(--gold-bright)]">
+                          <div className="text-xs font-semibold text-[#8c6318]">
                             {subtitle}
                           </div>
                         )}
                         {desc && (
-                          <p className="m-0 text-xs leading-relaxed text-[var(--text)]/85">
+                          <p className="m-0 text-xs leading-relaxed text-[#2b404d]">
                             {desc}
                           </p>
                         )}
                         {obtain && (
-                          <p className="m-0 pt-0.5 text-[11px] leading-relaxed text-[var(--muted)]">
-                            <span className="text-[var(--cyan-bright)]">{t.obtainLabel}：</span>
+                          <p className="m-0 pt-0.5 text-[11px] leading-relaxed text-[#465f6b]">
+                            <span className="font-semibold text-[#1d616b]">{t.obtainLabel}：</span>
                             {obtain}
                           </p>
                         )}
@@ -397,7 +388,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   <button
                     type="button"
                     onClick={() => setCodexExpanded((v) => !v)}
-                    className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-4 py-1.5 text-xs text-[var(--paper-pale)] transition hover:border-[var(--gold)]"
+                    className="cursor-pointer rounded-lg border border-[#bdd1d4] bg-white px-4 py-1.5 text-xs font-medium text-[#1b3240] transition hover:border-[#8e7134] hover:text-[#07111d]"
                   >
                     {codexExpanded
                       ? t.collapseCodex
@@ -410,8 +401,8 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
           {/* 2. 社区荣誉名录 */}
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-6">
-              <h2 className="m-0 font-[var(--font-title)] text-xl font-semibold text-[var(--paper-pale)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#c7dcde] pt-7">
+              <h2 className="m-0 font-[var(--font-title)] text-xl font-semibold text-[#0b1826]">
                 {t.wallHeading}
               </h2>
 
@@ -424,10 +415,10 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         setBadgeFilter("");
                         setPage(1);
                       }}
-                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                      className={`cursor-pointer rounded-full border px-3.5 py-1 text-xs font-medium transition ${
                         badgeFilter === ""
-                          ? "border-[var(--gold)] bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)]"
-                          : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]"
+                          ? "border-[#102331] bg-[#102331] text-[#f0cf78] shadow-sm"
+                          : "border-[#bdd1d4] bg-white text-[#233a47] hover:border-[#8e7134] hover:text-[#07111d]"
                       }`}
                     >
                       {t.filterAll}
@@ -440,10 +431,10 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                           setBadgeFilter(badge.id);
                           setPage(1);
                         }}
-                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                        className={`cursor-pointer rounded-full border px-3.5 py-1 text-xs font-medium transition ${
                           badgeFilter === badge.id
-                            ? "border-[var(--gold)] bg-[rgba(215,179,91,0.18)] text-[var(--gold-bright)]"
-                            : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]"
+                            ? "border-[#102331] bg-[#102331] text-[#f0cf78] shadow-sm"
+                            : "border-[#bdd1d4] bg-white text-[#233a47] hover:border-[#8e7134] hover:text-[#07111d]"
                         }`}
                       >
                         {badgeLabel(badge, language, badge.id)}
@@ -457,7 +448,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                       setBadgeFilter(e.target.value);
                       setPage(1);
                     }}
-                    className="rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-3 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                    className="rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 text-xs font-medium text-[#0f1f2e] outline-none focus:border-[#8e7134]"
                   >
                     <option value="">{t.filterAll}</option>
                     {listedBadges.map((badge) => (
@@ -473,26 +464,27 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
                   placeholder={t.searchPlaceholder}
-                  className="w-52 rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-3 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                  className="w-52 rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 text-xs text-[#0f1f2e] placeholder:text-[#667d88] outline-none focus:border-[#8e7134]"
                 />
               </div>
             </div>
 
             {/* 选中勋章筛选时的说明条 */}
             {selectedBadge && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[rgba(215,179,91,0.4)] bg-[rgba(215,179,91,0.09)] px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d6b364] bg-[#fdf7e7] px-4 py-3 text-xs shadow-xs">
                 <div className="flex items-center gap-3">
                   <MiniBadgeGlyph badge={selectedBadge} />
                   <div className="space-y-0.5">
-                    <div className="font-semibold text-[var(--gold-bright)]">
+                    <div className="font-semibold text-[#7a5410]">
                       {badgeLabel(selectedBadge, language, selectedBadge.id)}
                     </div>
-                    <div className="text-[var(--text)]/90">
+                    <div className="text-[#233946]">
                       {pickBadgeField(selectedBadge.description, language)}
                     </div>
                     {pickBadgeField(selectedBadge.obtain_hint, language) && (
-                      <div className="text-[var(--muted)]">
-                        {t.obtainLabel}：{pickBadgeField(selectedBadge.obtain_hint, language)}
+                      <div className="text-[#465f6b]">
+                        <span className="font-semibold text-[#1d616b]">{t.obtainLabel}：</span>
+                        {pickBadgeField(selectedBadge.obtain_hint, language)}
                       </div>
                     )}
                   </div>
@@ -503,7 +495,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                     setBadgeFilter("");
                     setPage(1);
                   }}
-                  className="cursor-pointer rounded-lg border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--paper-pale)] hover:border-[var(--gold)]"
+                  className="cursor-pointer rounded-lg border border-[#c8ad6c] bg-white px-3 py-1 text-xs font-medium text-[#1b3240] hover:border-[#8e7134]"
                 >
                   {t.clearFilter}
                 </button>
@@ -512,15 +504,15 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
             {/* Grid */}
             {loading ? (
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-10 text-center text-sm text-[var(--muted)]">
+              <div className="rounded-xl border border-[#cde0e2] bg-white p-10 text-center text-sm text-[#4a626e]">
                 {t.loading}
               </div>
             ) : unavailable ? (
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-10 text-center text-sm text-[var(--muted)]">
+              <div className="rounded-xl border border-[#cde0e2] bg-white p-10 text-center text-sm text-[#4a626e]">
                 {t.unavailable}
               </div>
             ) : !visibleItems.length ? (
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-10 text-center text-sm text-[var(--muted)]">
+              <div className="rounded-xl border border-[#cde0e2] bg-white p-10 text-center text-sm text-[#4a626e]">
                 {t.empty}
               </div>
             ) : (
@@ -528,13 +520,13 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 {visibleItems.map((holder) => (
                   <article
                     key={holder.id}
-                    className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-4 transition hover:border-[rgba(215,179,91,0.5)]"
+                    className="rounded-xl border border-[#cde0e2] bg-white p-4 shadow-xs transition hover:border-[#b0862b] hover:shadow-sm"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <strong className="truncate font-[var(--font-title)] text-base text-[var(--paper-pale)]">
+                      <strong className="truncate font-[var(--font-title)] text-base font-semibold text-[#0b1826]">
                         {holder.name}
                       </strong>
-                      <span className="shrink-0 font-mono text-xs text-[var(--muted)]">
+                      <span className="shrink-0 font-mono text-xs text-[#546d79]">
                         {holder.id}
                       </span>
                     </div>
@@ -543,7 +535,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         <span
                           key={bid}
                           title={pickBadgeField(catalogMap.get(bid)?.description, language)}
-                          className="rounded-full border border-[rgba(215,179,91,0.35)] bg-[rgba(215,179,91,0.1)] px-2 py-0.5 text-[11px] text-[var(--gold-bright)]"
+                          className="rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-medium text-[#7a5410]"
                         >
                           {badgeLabel(catalogMap.get(bid), language, bid)}
                         </span>
@@ -561,18 +553,18 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="cursor-pointer rounded-lg border border-[var(--line)] px-3 py-1.5 text-[var(--paper-pale)] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="cursor-pointer rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 font-medium text-[#1b3240] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {t.prevPage}
                 </button>
-                <span className="font-mono text-[var(--muted)]">
+                <span className="font-mono text-[#465f6b]">
                   {page} / {totalPages}
                 </span>
                 <button
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
-                  className="cursor-pointer rounded-lg border border-[var(--line)] px-3 py-1.5 text-[var(--paper-pale)] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="cursor-pointer rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 font-medium text-[#1b3240] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {t.nextPage}
                 </button>
