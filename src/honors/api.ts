@@ -503,8 +503,8 @@ async function notifyPrivateReviewIssue(
     `- **type**: ${info.isUpdate ? "合并/更新铭牌" : "首次兑换"}`,
     "",
     "---",
-    "- 给本 Issue 打上 **`approved`** 标签 → 自动审核通过并公开上墙，随后自动关闭 Issue。",
-    "- 给本 Issue 打上 **`rejected`** 标签或直接关闭 → 驳回，不会展示在公开荣誉墙。",
+    "- 评论区回复 **`通过`**（或 `approved`），或给本 Issue 打上 **`approved`** 标签 → 自动审核通过并公开上墙，随后自动关闭 Issue。",
+    "- 评论区回复 **`驳回`**（或 `rejected`），或打上 **`rejected`** 标签 / 直接关闭 → 驳回，不会展示在公开荣誉墙。",
   ].join("\n");
 
   try {
