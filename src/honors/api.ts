@@ -198,6 +198,42 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       en: "Claimable during major release celebrations and community milestone events.",
     },
   },
+  {
+    id: "core_dev",
+    category: "tribute",
+    shape: "octagon",
+    wall_mode: "listed",
+    theme: "amethyst",
+    craft: { "zh-CN": "曜石紫罗兰珐琅 × 浮雕耀金", en: "Obsidian Amethyst Enamel × Relief Gold" },
+    name: { "zh-CN": "核心开发者", en: "Core Developer" },
+    subtitle: { "zh-CN": "核心架构与长期维护", en: "Core Architecture & Maintainer" },
+    description: {
+      "zh-CN": "授予主导 DiceFrame 核心架构、引擎研发与长期版本维护的官方核心开发者。",
+      en: "Awarded to core maintainers leading DiceFrame's architecture, engine engineering, and releases.",
+    },
+    obtain_hint: {
+      "zh-CN": "由 DiceFrame 官方授予项目核心开发与维护成员。",
+      en: "Awarded directly to core DiceFrame maintainers and lead developers.",
+    },
+  },
+  {
+    id: "lantern_keeper",
+    category: "tribute",
+    shape: "diamond",
+    wall_mode: "listed",
+    theme: "lantern",
+    craft: { "zh-CN": "酒红琥珀星尘珐琅 × 温润玫瑰金", en: "Amber Crimson Enamel × Rose Gold" },
+    name: { "zh-CN": "提灯人", en: "Lantern Keeper" },
+    subtitle: { "zh-CN": "项目赞助与长明守护", en: "Project Patron & Sponsor" },
+    description: {
+      "zh-CN": "授予慷慨赞助服务器、研发与社区运营，为 DiceFrame 旅途点亮长明灯的特别支持者。",
+      en: "Awarded to generous sponsors supporting DiceFrame's infrastructure, development, and community.",
+    },
+    obtain_hint: {
+      "zh-CN": "通过官方赞助渠道支持 DiceFrame 持续开发与运营即可获赠。",
+      en: "Awarded to sponsors who support DiceFrame's ongoing development and hosting.",
+    },
+  },
 ];
 
 function b64urlEncode(bytes: Uint8Array): string {
@@ -910,7 +946,35 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
   });
 }
 
-async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Response> {
+interface CampaignRow {
+  slug: string;
+  badge_id: string;
+  code: string;
+  title_zh: string;
+  title_en: string;
+  summary_zh: string;
+  summary_en: string;
+  expires_at: number | null;
+}
+
+function escapeSqlLike(input: string): string {
+  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function getDefaultEdgeCache(): Cache | null {
+  try {
+    const storage = (globalThis as unknown as { caches?: { default?: Cache } }).caches;
+    return storage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleHonorsWall(
+  request: Request,
+  env: HonorsEnv,
+  ctx?: ExecutionContextLike,
+): Promise<Response> {
   const url = new URL(request.url);
   const page = Math.max(1, Math.min(200, Number(url.searchParams.get("page") || "1") || 1));
   const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") || "120") || 120));
@@ -918,69 +982,186 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
   const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, MAX_DISPLAY_NAME_CHARS);
   const sortMode = url.searchParams.get("sort") === "most" ? "most" : "newest";
 
+  // Serve standard non-search pages from Cloudflare Edge Cache when available.
+  const edgeCache = !q ? getDefaultEdgeCache() : null;
+  let edgeCacheKey: Request | null = null;
+  if (edgeCache) {
+    try {
+      const canonical = new URL(url.origin + url.pathname);
+      canonical.searchParams.set("page", String(page));
+      canonical.searchParams.set("limit", String(limit));
+      canonical.searchParams.set("sort", sortMode);
+      if (badgeFilter) canonical.searchParams.set("badge", badgeFilter);
+      edgeCacheKey = new Request(canonical.toString(), { method: "GET" });
+      const cached = await edgeCache.match(edgeCacheKey);
+      if (cached) return cached;
+    } catch {
+      edgeCacheKey = null;
+    }
+  }
+
   const catalog = await loadCatalog(env);
   if (!env.HONORS_DB) {
     return jsonResponse(
-      { ok: true, page, limit, total: 0, items: [], counters: {}, catalog, revoked: [] },
+      { ok: true, page, limit, total: 0, items: [], counters: {}, campaigns: [], catalog, revoked: [] },
       200,
       { "Cache-Control": "public, max-age=60" },
     );
   }
 
+  const now = Math.floor(Date.now() / 1000);
   const modeById = new Map(catalog.map((b) => [b.id, b.wall_mode]));
-  const [holdersRes, revokedRes, editionsRes] = await Promise.all([
-    env.HONORS_DB.prepare(
-      "SELECT holder_id, display_name, badges_json, is_public, wall_status FROM badge_holders WHERE revoked = 0 ORDER BY seq DESC",
-    ).all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json" | "is_public" | "wall_status">>(),
-    env.HONORS_DB.prepare("SELECT holder_id FROM badge_holders WHERE revoked = 1").all<
-      Pick<HolderRow, "holder_id">
-    >(),
-    env.HONORS_DB.prepare("SELECT holder_id, badge_id, edition_no FROM badge_editions")
-      .all<{ holder_id: string; badge_id: string; edition_no: number }>()
-      .catch(() => ({ results: [] as Array<{ holder_id: string; badge_id: string; edition_no: number }> })),
-  ]);
+  const counterIds = catalog.filter((b) => b.wall_mode === "counter").map((b) => b.id);
 
-  const editionsByHolder = new Map<string, Record<string, number>>();
-  for (const edRow of editionsRes.results || []) {
-    if (!edRow.holder_id || !edRow.badge_id || !Number(edRow.edition_no)) continue;
-    let map = editionsByHolder.get(edRow.holder_id);
-    if (!map) {
-      map = {};
-      editionsByHolder.set(edRow.holder_id, map);
-    }
-    map[edRow.badge_id] = Number(edRow.edition_no);
+  // 1. Fetch revoked list, active public campaigns, and counter aggregates in parallel (all indexed).
+  const counterQuery = counterIds.length
+    ? env.HONORS_DB.prepare(
+        `SELECT e.badge_id, COUNT(*) AS cnt
+         FROM badge_editions e
+         WHERE e.badge_id IN (${counterIds.map(() => "?").join(", ")})
+           AND NOT EXISTS (
+             SELECT 1 FROM badge_holders h
+             WHERE h.holder_id = e.holder_id AND h.revoked = 1
+           )
+         GROUP BY e.badge_id`,
+      )
+        .bind(...counterIds)
+        .all<{ badge_id: string; cnt: number }>()
+        .catch(() => ({ results: [] as Array<{ badge_id: string; cnt: number }> }))
+    : Promise.resolve({ results: [] as Array<{ badge_id: string; cnt: number }> });
+
+  const campaignsQuery = env.HONORS_DB.prepare(
+    `SELECT slug, badge_id, code, title_zh, title_en, summary_zh, summary_en, expires_at
+     FROM honors_campaigns
+     WHERE enabled = 1 AND (expires_at IS NULL OR expires_at > ?)
+     ORDER BY updated_at DESC
+     LIMIT 6`,
+  )
+    .bind(now)
+    .all<CampaignRow>()
+    .catch(() => ({ results: [] as CampaignRow[] }));
+
+  const revokedQuery = env.HONORS_DB.prepare(
+    "SELECT holder_id FROM badge_holders WHERE revoked = 1",
+  ).all<Pick<HolderRow, "holder_id">>();
+
+  // 2. Build SQL-pushed filters + pagination over approved public wall holders only.
+  const isCounterFilter = Boolean(badgeFilter) && modeById.get(badgeFilter) === "counter";
+  const whereClauses: string[] = [
+    "is_public = 1",
+    "wall_status = 'approved'",
+    "revoked = 0",
+  ];
+  const whereParams: unknown[] = [];
+
+  if (badgeFilter && !isCounterFilter) {
+    whereClauses.push(
+      "EXISTS (SELECT 1 FROM badge_editions e WHERE e.holder_id = badge_holders.holder_id AND e.badge_id = ?)",
+    );
+    whereParams.push(badgeFilter);
+  } else if (!badgeFilter && counterIds.length > 0) {
+    whereClauses.push(
+      `EXISTS (SELECT 1 FROM badge_editions e WHERE e.holder_id = badge_holders.holder_id AND e.badge_id NOT IN (${counterIds.map(() => "?").join(", ")}))`,
+    );
+    whereParams.push(...counterIds);
   }
 
-  const counters: Record<string, number> = {};
-  const listed: Array<{ id: string; name: string; badges: string[]; editions?: Record<string, number> }> = [];
+  if (q) {
+    const likePattern = `%${escapeSqlLike(q)}%`;
+    whereClauses.push(
+      "(LOWER(display_name) LIKE ? ESCAPE '\\' OR LOWER(holder_id) LIKE ? ESCAPE '\\')",
+    );
+    whereParams.push(likePattern, likePattern);
+  }
 
-  for (const row of holdersRes.results || []) {
+  const whereSql = whereClauses.join(" AND ");
+  const offset = (page - 1) * limit;
+
+  const orderByClause =
+    sortMode === "most"
+      ? counterIds.length > 0
+        ? `(SELECT COUNT(*) FROM badge_editions e WHERE e.holder_id = badge_holders.holder_id AND e.badge_id NOT IN (${counterIds.map(() => "?").join(", ")})) DESC, seq DESC`
+        : "(SELECT COUNT(*) FROM badge_editions e WHERE e.holder_id = badge_holders.holder_id) DESC, seq DESC"
+      : "seq DESC";
+  const orderParams = sortMode === "most" && counterIds.length > 0 ? [...counterIds] : [];
+
+  const totalQuery = isCounterFilter
+    ? Promise.resolve({ total: 0 } as { total: number } | null)
+    : env.HONORS_DB.prepare(`SELECT COUNT(*) AS total FROM badge_holders WHERE ${whereSql}`)
+        .bind(...whereParams)
+        .first<{ total: number }>();
+
+  const pageQuery = isCounterFilter
+    ? Promise.resolve({ results: [] as Array<Pick<HolderRow, "holder_id" | "display_name" | "badges_json">> })
+    : env.HONORS_DB.prepare(
+        `SELECT holder_id, display_name, badges_json
+         FROM badge_holders
+         WHERE ${whereSql}
+         ORDER BY ${orderByClause}
+         LIMIT ? OFFSET ?`,
+      )
+        .bind(...whereParams, ...orderParams, limit, offset)
+        .all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json">>();
+
+  const [revokedRes, campaignsRes, counterRes, totalRow, pageRes] = await Promise.all([
+    revokedQuery,
+    campaignsQuery,
+    counterQuery,
+    totalQuery,
+    pageQuery,
+  ]);
+
+  const counters: Record<string, number> = {};
+  for (const cRow of counterRes.results || []) {
+    if (cRow.badge_id && Number(cRow.cnt) > 0) {
+      counters[cRow.badge_id] = Number(cRow.cnt);
+    }
+  }
+
+  const pageRows = pageRes.results || [];
+  const editionsByHolder = new Map<string, Record<string, number>>();
+  // 3. Fetch edition serials ONLY for the current page's holders (chunked <=50 to stay well under D1 100-param limit).
+  if (pageRows.length > 0) {
+    const holderIds = pageRows.map((r) => r.holder_id);
+    const chunkQueries: Array<Promise<{ results?: Array<{ holder_id: string; badge_id: string; edition_no: number }> }>> = [];
+    for (let i = 0; i < holderIds.length; i += 50) {
+      const chunk = holderIds.slice(i, i + 50);
+      chunkQueries.push(
+        env.HONORS_DB.prepare(
+          `SELECT holder_id, badge_id, edition_no
+           FROM badge_editions
+           WHERE holder_id IN (${chunk.map(() => "?").join(", ")})`,
+        )
+          .bind(...chunk)
+          .all<{ holder_id: string; badge_id: string; edition_no: number }>()
+          .catch(() => ({ results: [] })),
+      );
+    }
+    const editionChunks = await Promise.all(chunkQueries);
+    for (const chunkRes of editionChunks) {
+      for (const edRow of chunkRes.results || []) {
+        if (!edRow.holder_id || !edRow.badge_id || !Number(edRow.edition_no)) continue;
+        let map = editionsByHolder.get(edRow.holder_id);
+        if (!map) {
+          map = {};
+          editionsByHolder.set(edRow.holder_id, map);
+        }
+        map[edRow.badge_id] = Number(edRow.edition_no);
+      }
+    }
+  }
+
+  const items: Array<{ id: string; name: string; badges: string[]; editions?: Record<string, number> }> = [];
+  for (const row of pageRows) {
     let badges: string[] = [];
     try {
       badges = JSON.parse(row.badges_json) as string[];
     } catch {
       continue;
     }
-
-    for (const bid of badges) {
-      if (modeById.get(bid) === "counter") {
-        counters[bid] = (counters[bid] || 0) + 1;
-      }
-    }
-
-    // Only approved public entries appear on the community wall.
-    if (!row.is_public || row.wall_status !== "approved") continue;
-
     const publicBadges = badges.filter((bid) => modeById.get(bid) !== "counter");
     if (!publicBadges.length) continue;
-    if (badgeFilter && !publicBadges.includes(badgeFilter)) continue;
-    if (
-      q &&
-      !row.display_name.toLowerCase().includes(q) &&
-      !row.holder_id.toLowerCase().includes(q)
-    ) {
-      continue;
-    }
+
     const holderEds = editionsByHolder.get(row.holder_id);
     const filteredEds: Record<string, number> = {};
     if (holderEds) {
@@ -988,7 +1169,7 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
         if (holderEds[bid]) filteredEds[bid] = holderEds[bid];
       }
     }
-    listed.push({
+    items.push({
       id: row.holder_id,
       name: row.display_name,
       badges: publicBadges,
@@ -996,25 +1177,44 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
     });
   }
 
-  if (sortMode === "most") {
-    listed.sort((a, b) => b.badges.length - a.badges.length);
-  }
-
-  const total = listed.length;
-  const start = (page - 1) * limit;
-  const items = listed.slice(start, start + limit);
+  const total = Number(totalRow?.total ?? items.length);
   const revoked = (revokedRes.results || []).map((r) => r.holder_id);
+  const campaigns = (campaignsRes.results || []).map((c) => ({
+    slug: c.slug,
+    badge_id: c.badge_id,
+    code: c.code,
+    title_zh: c.title_zh,
+    title_en: c.title_en,
+    summary_zh: c.summary_zh || "",
+    summary_en: c.summary_en || "",
+    expires_at: c.expires_at ? Number(c.expires_at) : null,
+  }));
 
-  // Cache standard unfiltered / badge-filtered pages aggressively at Cloudflare edge.
+  // Cache standard unfiltered / badge-filtered pages at Cloudflare edge for 5 minutes.
   const cacheHeader = q
     ? "public, max-age=30"
-    : "public, max-age=120, s-maxage=1800";
+    : "public, max-age=120, s-maxage=300";
 
-  return jsonResponse(
-    { ok: true, page, limit, total, items, counters, catalog, revoked },
+  const response = jsonResponse(
+    { ok: true, page, limit, total, items, counters, campaigns, catalog, revoked },
     200,
     { "Cache-Control": cacheHeader },
   );
+
+  if (edgeCache && edgeCacheKey) {
+    try {
+      const putPromise = edgeCache.put(edgeCacheKey, response.clone());
+      if (ctx?.waitUntil) {
+        ctx.waitUntil(putPromise);
+      } else {
+        await putPromise;
+      }
+    } catch {
+      // Ignore edge cache write failures
+    }
+  }
+
+  return response;
 }
 
 async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise<Response> {
@@ -1368,7 +1568,7 @@ export async function handleHonorsApi(
     return jsonResponse({ ok: true, service: "diceframe-honors" });
   }
   if (request.method === "GET" && pathname === "/api/honors") {
-    return handleHonorsWall(request, env);
+    return handleHonorsWall(request, env, ctx);
   }
   if (request.method === "POST" && pathname === "/api/redeem") {
     return handleRedeem(request, env, ctx);

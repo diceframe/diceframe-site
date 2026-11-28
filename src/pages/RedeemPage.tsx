@@ -5,6 +5,7 @@ import {
   badgeLabel,
   honorsPath,
   redeemPath,
+  type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
@@ -74,6 +75,8 @@ const FALLBACK_BADGE_NAMES: Record<string, { zh: string; en: string }> = {
   chronicler: { zh: "吟游诗人", en: "Chronicler" },
   arcane_forger: { zh: "工坊匠人", en: "Arcane Forger" },
   voyage_mark: { zh: "启航印记", en: "Voyage Mark" },
+  core_dev: { zh: "核心开发者", en: "Core Developer" },
+  lantern_keeper: { zh: "提灯人", en: "Lantern Keeper" },
 };
 
 const copy = {
@@ -85,6 +88,11 @@ const copy = {
     tabRecover: "找回领取码",
     codeLabel: "活动兑换码",
     codePlaceholder: "例如：DF-K7M2-9X4P-Q8V3",
+    recoverHint:
+      "仅支持个人一次性兑换码：输入你名下用过的任意 1 枚个人码，即可一次性找回整张铭牌里的全部勋章与编号（全服公开活动码无法用于找回）。",
+    campaignHeading: "全服纪念活动开放中",
+    campaignFillBtn: "一键填入兑换码",
+    campaignFilledBtn: "已填入",
     nameLabel: "刻在勋章上的署名",
     namePlaceholder: "输入你希望展示的昵称（1~20 字，请勿包含链接或联系方式）",
     publicLabel: "将我的署名展示在社区荣誉墙",
@@ -147,6 +155,11 @@ const copy = {
     tabRecover: "Recover Badge Code",
     codeLabel: "Event redemption code",
     codePlaceholder: "e.g. DF-K7M2-9X4P-Q8V3",
+    recoverHint:
+      "Personal single-use codes only: enter any personal code you previously redeemed to recover all badges and edition numbers on your plaque (shared public campaign codes cannot be used for recovery).",
+    campaignHeading: "Live Community Event",
+    campaignFillBtn: "Use This Code",
+    campaignFilledBtn: "Filled",
     nameLabel: "Engraved display name",
     namePlaceholder: "Name to engrave on your plaque (1–20 chars, no links or contacts)",
     publicLabel: "Display my name on the community honors wall",
@@ -218,12 +231,20 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [existingToken, setExistingToken] = useState("");
   const [savedPlaque, setSavedPlaque] = useState<SavedPlaque | null>(null);
   const [catalogMap, setCatalogMap] = useState<Map<string, SiteBadgeDefinition>>(() => new Map());
+  const [campaigns, setCampaigns] = useState<PublicCampaign[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const urlCode = new URLSearchParams(window.location.search).get("code")?.trim();
+      if (urlCode) {
+        setCode(urlCode);
+        setMode("redeem");
+      }
+    }
     const saved = readSavedPlaque();
     if (saved) {
       setSavedPlaque(saved);
@@ -234,9 +255,13 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     let active = true;
     fetch(`${HONORS_API_BASE}/api/honors?page=1&limit=1`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { catalog?: SiteBadgeDefinition[] } | null) => {
-        if (active && payload?.catalog?.length) {
+      .then((payload: { catalog?: SiteBadgeDefinition[]; campaigns?: PublicCampaign[] } | null) => {
+        if (!active || !payload) return;
+        if (payload.catalog?.length) {
           setCatalogMap(new Map(payload.catalog.map((b) => [b.id, b])));
+        }
+        if (Array.isArray(payload.campaigns)) {
+          setCampaigns(payload.campaigns);
         }
       })
       .catch(() => {
@@ -377,6 +402,63 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               </button>
             </div>
 
+            {/* Live Public Campaign Strip (dynamically controlled from D1 honors_campaigns) */}
+            {mode === "redeem" && campaigns.length > 0 && (
+              <div className="space-y-2.5">
+                {campaigns.map((campaign) => {
+                  const title =
+                    language === "en"
+                      ? campaign.title_en || campaign.title_zh
+                      : campaign.title_zh || campaign.title_en;
+                  const summary =
+                    language === "en"
+                      ? campaign.summary_en || campaign.summary_zh
+                      : campaign.summary_zh || campaign.summary_en;
+                  const isFilled = code.trim().toUpperCase() === campaign.code.toUpperCase();
+                  return (
+                    <div
+                      key={campaign.slug}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
+                            {t.campaignHeading}
+                          </span>
+                          <span className="text-xs font-semibold text-[#fff7e2]">{title}</span>
+                          <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#9ec4d0]">
+                            {resolveBadgeName(campaign.badge_id)}
+                          </span>
+                        </div>
+                        {summary && (
+                          <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">{summary}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg border border-[#2a465c] bg-[#07131f] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#f7dc92]">
+                          {campaign.code}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCode(campaign.code);
+                            setError("");
+                          }}
+                          className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                            isFilled
+                              ? "border border-[#3f7a6d] bg-[#13352f] text-[#9ee5d2]"
+                              : "bg-[#e3be68] text-[#0b1826] hover:bg-[#efd085]"
+                          }`}
+                        >
+                          {isFilled ? `✓ ${t.campaignFilledBtn}` : t.campaignFillBtn}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Form Card — Crisp High-Contrast Light Surface */}
             <form
               onSubmit={onSubmit}
@@ -394,6 +476,11 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   autoComplete="off"
                   className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 font-mono text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                 />
+                {mode === "recover" && (
+                  <p className="m-0 pt-1 text-xs leading-relaxed text-[#465f6b]">
+                    {t.recoverHint}
+                  </p>
+                )}
               </div>
 
               {mode === "redeem" && (

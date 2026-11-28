@@ -12,8 +12,23 @@ export function redeemPath(language: SiteLanguage): string {
   return language === "en" ? "/en/redeem" : "/redeem";
 }
 
+export function redeemCodeUrl(language: SiteLanguage, code: string): string {
+  return `${redeemPath(language)}?code=${encodeURIComponent(code)}`;
+}
+
 export function honorsPath(language: SiteLanguage): string {
   return language === "en" ? "/en/honors" : "/honors";
+}
+
+export interface PublicCampaign {
+  slug: string;
+  badge_id: string;
+  code: string;
+  title_zh: string;
+  title_en: string;
+  summary_zh: string;
+  summary_en: string;
+  expires_at: number | null;
 }
 
 export interface SiteBadgeDefinition {
