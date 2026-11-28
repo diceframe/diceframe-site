@@ -365,13 +365,40 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
   let holderRow: HolderRow | null = null;
   if (existingToken) {
     const existingHolderId = extractHolderIdFromToken(existingToken);
-    if (existingHolderId) {
-      holderRow = await env.HONORS_DB.prepare(
-        "SELECT seq, holder_id, display_name, badges_json, is_public, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ? AND revoked = 0",
-      )
-        .bind(existingHolderId)
-        .first<HolderRow>();
+    if (!existingHolderId) {
+      return jsonResponse(
+        { ok: false, code: "invalid_existing_token", error: "Existing credential format is invalid." },
+        400,
+      );
     }
+    const candidate = await env.HONORS_DB.prepare(
+      "SELECT seq, holder_id, display_name, badges_json, is_public, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ? AND revoked = 0",
+    )
+      .bind(existingHolderId)
+      .first<HolderRow>();
+    if (!candidate) {
+      return jsonResponse(
+        { ok: false, code: "existing_holder_not_found", error: "Existing honor plaque not found or revoked." },
+        404,
+      );
+    }
+    const candidateBadges = JSON.parse(candidate.badges_json) as string[];
+    const expectedExisting = await signToken(
+      {
+        id: candidate.holder_id,
+        name: candidate.display_name,
+        badges: candidateBadges,
+        iat: candidate.issued_at,
+      },
+      env.BADGE_PRIVATE_KEY,
+    );
+    if (expectedExisting !== existingToken) {
+      return jsonResponse(
+        { ok: false, code: "invalid_existing_token", error: "Existing credential signature verification failed." },
+        403,
+      );
+    }
+    holderRow = candidate;
   }
 
   let finalHolderId: string;
