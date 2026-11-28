@@ -365,7 +365,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
             <div className="text-center">
               <a
                 href={honorsPath(language)}
-                className="text-sm text-[var(--muted)] transition hover:text-[var(--gold-bright)]"
+                className="text-sm font-medium text-[#1b5a63] transition hover:text-[#07111d] hover:underline"
               >
                 {t.wallLink} →
               </a>

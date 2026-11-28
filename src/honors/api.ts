@@ -118,24 +118,6 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
     },
   },
   {
-    id: "lantern_keeper",
-    category: "tribute",
-    shape: "diamond",
-    wall_mode: "listed",
-    theme: "lantern",
-    craft: { "zh-CN": "绯红曜石釉面 × 暖调玫瑰金", en: "Crimson Glaze × Warm Rose Gold" },
-    name: { "zh-CN": "灯火守护者", en: "Lantern Keeper" },
-    subtitle: { "zh-CN": "灯火港湾 · 特别致谢", en: "Lantern Harbor Tribute" },
-    description: {
-      "zh-CN": "呼应官方入门模组「灯火港湾」，授予长期守护与特别支持社区的灯塔。",
-      en: "Inspired by Lantern Harbor, honoring those who keep the community lantern lit.",
-    },
-    obtain_hint: {
-      "zh-CN": "长期陪伴、特别支持项目发展或参与官方特别致谢活动获得。",
-      en: "Awarded for sustained support and special community appreciation.",
-    },
-  },
-  {
     id: "world_weaver",
     category: "creation",
     shape: "coin",
