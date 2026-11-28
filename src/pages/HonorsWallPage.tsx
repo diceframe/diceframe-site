@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { HonorsSubmitSection } from "~/components/honors/HonorsSubmitSection";
+import { buildSiteBadgeSvg } from "~/components/honors/badgeArtwork";
 import {
   HONORS_API_BASE,
   badgeLabel,
@@ -90,77 +91,24 @@ const copy = {
   },
 } as const;
 
-const THEME_COLORS: Record<string, { bg: string; rim: string; accent: string }> = {
-  starlight: { bg: "#122b61", rim: "#e4c279", accent: "#fff1c7" },
-  celestial: { bg: "#174166", rim: "#d8b874", accent: "#bfe8ff" },
-  crimson: { bg: "#761826", rim: "#e3ac6c", accent: "#ffdfba" },
-  jade: { bg: "#114d3f", rim: "#9adac2", accent: "#e4fff5" },
-  bronze: { bg: "#2e3643", rim: "#c8a878", accent: "#f0e1c2" },
-};
-
 function MiniBadgeGlyph({ badge }: { badge: SiteBadgeDefinition }) {
-  const colors = THEME_COLORS[badge.theme] || THEME_COLORS.starlight;
-  let outer: React.ReactNode;
-  switch (badge.shape) {
-    case "shield":
-      outer = <path d="M24 3L42 10V24C42 34 34.8 41.2 24 45C13.2 41.2 6 34 6 24V10L24 3Z" fill={colors.bg} stroke={colors.rim} strokeWidth="2.2" />;
-      break;
-    case "diamond":
-      outer = <path d="M24 3L45 24L24 45L3 24Z" fill={colors.bg} stroke={colors.rim} strokeWidth="2.2" />;
-      break;
-    case "wax-seal":
-      outer = <path d="M24 4C29 3.5 33 6 37 8C41 10 44 14 44.5 19C45 24 43 29 41 34C39 39 34 43 29 44C24 45 19 44 14 42C9 40 6 35 4.5 30C3 25 4 19 6 14C8 9 13 6 18 5C20 4.5 22 4.2 24 4Z" fill={colors.bg} stroke={colors.rim} strokeWidth="2" />;
-      break;
-    case "hexagon":
-      outer = <polygon points="24,3 42,13.5 42,34.5 24,45 6,34.5 6,13.5" fill={colors.bg} stroke={colors.rim} strokeWidth="2.2" strokeLinejoin="round" />;
-      break;
-    default:
-      outer = <circle cx="24" cy="24" r="20.5" fill={colors.bg} stroke={colors.rim} strokeWidth="2.2" />;
-  }
-
-  let icon: React.ReactNode;
-  if (badge.id === "pioneer" || badge.shape === "shield") {
-    icon = (
-      <>
-        <polygon points="24,13 33,18 33,29 24,34 15,29 15,18" fill="none" stroke={colors.accent} strokeWidth="1.6" />
-        <polygon points="24,16 30,27 18,27" fill="none" stroke={colors.rim} strokeWidth="1.3" />
-      </>
-    );
-  } else if (badge.id === "world_weaver" || badge.shape === "coin") {
-    icon = (
-      <>
-        <circle cx="24" cy="24" r="9" fill="none" stroke={colors.accent} strokeWidth="1.5" />
-        <ellipse cx="24" cy="24" rx="14" ry="4.5" transform="rotate(-24 24 24)" fill="none" stroke={colors.rim} strokeWidth="1.4" />
-      </>
-    );
-  } else if (badge.id === "chronicler" || badge.shape === "wax-seal") {
-    icon = (
-      <>
-        <rect x="16" y="15" width="13" height="18" rx="2" fill="none" stroke={colors.rim} strokeWidth="1.6" />
-        <path d="M23 31L33 15" stroke={colors.accent} strokeWidth="1.8" strokeLinecap="round" />
-      </>
-    );
-  } else if (badge.id === "arcane_forger" || badge.shape === "hexagon") {
-    icon = (
-      <>
-        <path d="M19 18L14 24L19 30M29 18L34 24L29 30" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <polygon points="24,16 26.8,24 24,32 21.2,24" fill={colors.rim} />
-      </>
-    );
-  } else {
-    icon = (
-      <>
-        <path d="M24 12L26.5 21.5L36 24L26.5 26.5L24 36L21.5 26.5L12 24L21.5 21.5Z" fill={colors.rim} fillOpacity="0.28" stroke={colors.accent} strokeWidth="1.5" />
-        <circle cx="24" cy="24" r="2" fill={colors.accent} />
-      </>
+  if (badge.image_url) {
+    return (
+      <img
+        src={badge.image_url}
+        alt=""
+        aria-hidden="true"
+        className="h-14 w-14 shrink-0 object-contain drop-shadow-sm"
+      />
     );
   }
-
+  const svg = buildSiteBadgeSvg(badge, `codex-${badge.id}`);
   return (
-    <svg viewBox="0 0 48 48" className="h-10 w-10 shrink-0 drop-shadow-sm" aria-hidden="true">
-      {outer}
-      {icon}
-    </svg>
+    <span
+      aria-hidden="true"
+      className="block h-14 w-14 shrink-0 drop-shadow-sm"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
   );
 }
 

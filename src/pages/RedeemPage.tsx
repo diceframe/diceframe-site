@@ -46,6 +46,14 @@ const copy = {
     errCodeRequired: "请先输入兑换码。",
     errNameRequired: "请填写想刻在勋章上的署名。",
     errNetwork: "暂时无法连接服务，请稍后重试。",
+    errMap: {
+      code_not_found: "未找到该兑换码，请核对输入是否有误。",
+      code_already_claimed: "该个人兑换码已被使用；如果你是本人，请切换到「找回领取码」。",
+      code_expired: "该限时活动兑换码已过期。",
+      code_exhausted: "该活动兑换码已领完。",
+      already_claimed_campaign: "你已经领取过该活动兑换码，无需重复领取。",
+      campaign_code_no_recover: "全服通用活动码无法用于找回个人铭牌，请使用个人专属兑换码或妥善保存你的 DFB1. 领取码。",
+    } as Record<string, string>,
   },
   en: {
     eyebrow: "DICEFRAME · HONORS",
@@ -77,6 +85,14 @@ const copy = {
     errCodeRequired: "Please enter your redemption code.",
     errNameRequired: "Please enter a display name.",
     errNetwork: "Unable to connect right now. Please try again shortly.",
+    errMap: {
+      code_not_found: "Redemption code not found. Please check your input.",
+      code_already_claimed: "This personal code has already been claimed. Switch to Recover if it belongs to you.",
+      code_expired: "This limited-time event code has expired.",
+      code_exhausted: "This campaign code has reached its redemption limit.",
+      already_claimed_campaign: "You have already redeemed this campaign code.",
+      campaign_code_no_recover: "Shared campaign codes cannot recover a personal plaque; please use a personal code or keep your DFB1. badge code.",
+    } as Record<string, string>,
   },
 } as const;
 
@@ -130,12 +146,14 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        code?: string;
         error?: string;
         token?: string;
         holder?: RedeemResult["holder"];
       };
       if (!res.ok || !data.ok || !data.token || !data.holder) {
-        setError(data.error || t.errNetwork);
+        const mapped = data.code ? t.errMap[data.code] : undefined;
+        setError(mapped || data.error || t.errNetwork);
         return;
       }
       setResult({ token: data.token, holder: data.holder });

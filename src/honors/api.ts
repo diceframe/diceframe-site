@@ -74,6 +74,9 @@ interface CodeRow {
   status: string;
   holder_id: string | null;
   claimed_at: number | null;
+  max_uses?: number;
+  used_count?: number;
+  expires_at?: number | null;
 }
 
 interface BadgeCatalogEntry {
@@ -480,7 +483,7 @@ async function handleRedeem(
 
   const codeHash = await sha256Hex(rawCode);
   const codeRow = await env.HONORS_DB.prepare(
-    "SELECT code_hash, badge_ids_json, batch, status, holder_id, claimed_at FROM redemption_codes WHERE code_hash = ?",
+    "SELECT code_hash, badge_ids_json, batch, status, holder_id, claimed_at, max_uses, used_count, expires_at FROM redemption_codes WHERE code_hash = ?",
   )
     .bind(codeHash)
     .first<CodeRow>();
@@ -489,7 +492,30 @@ async function handleRedeem(
     return jsonResponse({ ok: false, code: "code_not_found", error: "Redemption code not found." }, 404);
   }
 
-  if (codeRow.status !== "unused") {
+  const now = Math.floor(Date.now() / 1000);
+  const maxUses = codeRow.max_uses === undefined || codeRow.max_uses === null ? 1 : Number(codeRow.max_uses);
+  const usedCount = Number(codeRow.used_count || 0);
+  const isMultiUse = maxUses !== 1;
+
+  if (codeRow.expires_at && now > Number(codeRow.expires_at)) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "code_expired",
+        error: "This event redemption code has expired.",
+      },
+      410,
+    );
+  }
+
+  if (codeRow.status === "disabled") {
+    return jsonResponse(
+      { ok: false, code: "code_expired", error: "This redemption code is no longer active." },
+      410,
+    );
+  }
+
+  if (!isMultiUse && codeRow.status !== "unused") {
     return jsonResponse(
       {
         ok: false,
@@ -500,8 +526,18 @@ async function handleRedeem(
     );
   }
 
+  if (isMultiUse && maxUses > 0 && usedCount >= maxUses) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "code_exhausted",
+        error: "This campaign code has reached its redemption limit.",
+      },
+      409,
+    );
+  }
+
   const newBadges = JSON.parse(codeRow.badge_ids_json) as string[];
-  const now = Math.floor(Date.now() / 1000);
 
   let holderRow: HolderRow | null = null;
   if (existingToken) {
@@ -548,6 +584,58 @@ async function handleRedeem(
   let wallStatus: "pending" | "approved" | "private";
   let shouldNotifyReview = false;
 
+  // Multi-use campaign codes enforce 1 claim per holder / per IP (for fresh plaques)
+  // and never flood the public honors wall review queue.
+  const clientIp =
+    (request.headers.get("CF-Connecting-IP") || "").trim() ||
+    (request.headers.get("X-Forwarded-For") || "").split(",")[0]?.trim() ||
+    "";
+  let campaignClaimantHash = "";
+  if (isMultiUse) {
+    campaignClaimantHash = holderRow
+      ? `holder:${holderRow.holder_id}`
+      : `ip:${await sha256Hex(`campaign-ip:${clientIp || "unknown"}`)}`;
+    const dupClaim = await env.HONORS_DB.prepare(
+      "SELECT claimant_hash FROM campaign_code_claims WHERE code_hash = ? AND claimant_hash = ? LIMIT 1",
+    )
+      .bind(codeHash, campaignClaimantHash)
+      .first<{ claimant_hash: string }>();
+    if (dupClaim) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: "already_claimed_campaign",
+          error: "You have already redeemed this event code.",
+        },
+        409,
+      );
+    }
+  }
+
+  async function consumeCode(holderIdForSingle: string): Promise<boolean> {
+    if (!env.HONORS_DB) return false;
+    if (!isMultiUse) {
+      const claimResult = await env.HONORS_DB.prepare(
+        "UPDATE redemption_codes SET status = 'claimed', used_count = 1, holder_id = ?, claimed_at = ? WHERE code_hash = ? AND status = 'unused'",
+      )
+        .bind(holderIdForSingle, now, codeHash)
+        .run();
+      return Boolean(claimResult.meta.changes);
+    }
+    const claimResult = await env.HONORS_DB.prepare(
+      "UPDATE redemption_codes SET used_count = used_count + 1, status = CASE WHEN max_uses > 0 AND used_count + 1 >= max_uses THEN 'claimed' ELSE 'unused' END, claimed_at = ? WHERE code_hash = ? AND status != 'disabled' AND (max_uses = 0 OR used_count < max_uses)",
+    )
+      .bind(now, codeHash)
+      .run();
+    if (!claimResult.meta.changes) return false;
+    await env.HONORS_DB.prepare(
+      "INSERT OR IGNORE INTO campaign_code_claims (code_hash, claimant_hash, claimed_at) VALUES (?, ?, ?)",
+    )
+      .bind(codeHash, campaignClaimantHash, now)
+      .run();
+    return true;
+  }
+
   if (holderRow) {
     finalHolderId = holderRow.holder_id;
     const prevBadges = JSON.parse(holderRow.badges_json) as string[];
@@ -559,17 +647,24 @@ async function handleRedeem(
       isPublic === 1 &&
       holderRow.wall_status === "approved" &&
       holderRow.display_name === displayName;
-    wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
-    shouldNotifyReview = wallStatus === "pending";
+    if (isMultiUse) {
+      wallStatus = unchangedApproved ? "approved" : holderRow.wall_status === "pending" && isPublic === 1 ? "pending" : "private";
+      shouldNotifyReview = false;
+    } else {
+      wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
+      shouldNotifyReview = wallStatus === "pending";
+    }
 
-    const claimResult = await env.HONORS_DB.prepare(
-      "UPDATE redemption_codes SET status = 'claimed', holder_id = ?, claimed_at = ? WHERE code_hash = ? AND status = 'unused'",
-    )
-      .bind(finalHolderId, now, codeHash)
-      .run();
-
-    if (!claimResult.meta.changes) {
-      return jsonResponse({ ok: false, code: "code_already_claimed", error: "Redemption code already claimed." }, 409);
+    const consumed = await consumeCode(finalHolderId);
+    if (!consumed) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: isMultiUse ? "code_exhausted" : "code_already_claimed",
+          error: isMultiUse ? "This campaign code has reached its redemption limit." : "Redemption code already claimed.",
+        },
+        409,
+      );
     }
 
     await env.HONORS_DB.prepare(
@@ -580,28 +675,32 @@ async function handleRedeem(
   } else {
     finalBadges = dedupeBadges([newBadges]);
     finalIssuedAt = now;
-    wallStatus = isPublic === 1 ? "pending" : "private";
+    // Multi-use campaign codes never enqueue public wall review issues.
+    const effectivePublic = isMultiUse ? 0 : isPublic;
+    wallStatus = effectivePublic === 1 ? "pending" : "private";
     shouldNotifyReview = wallStatus === "pending";
 
     const tempId = `TMP-${crypto.randomUUID().slice(0, 12)}`;
     const insertRes = await env.HONORS_DB.prepare(
       "INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
     )
-      .bind(tempId, displayName, JSON.stringify(finalBadges), isPublic, wallStatus, finalIssuedAt, now)
+      .bind(tempId, displayName, JSON.stringify(finalBadges), effectivePublic, wallStatus, finalIssuedAt, now)
       .run();
 
     const seq = Number(insertRes.meta.last_row_id || 1);
     finalHolderId = `DF-${String(seq).padStart(4, "0")}`;
 
-    const claimResult = await env.HONORS_DB.prepare(
-      "UPDATE redemption_codes SET status = 'claimed', holder_id = ?, claimed_at = ? WHERE code_hash = ? AND status = 'unused'",
-    )
-      .bind(finalHolderId, now, codeHash)
-      .run();
-
-    if (!claimResult.meta.changes) {
+    const consumed = await consumeCode(finalHolderId);
+    if (!consumed) {
       await env.HONORS_DB.prepare("DELETE FROM badge_holders WHERE holder_id = ?").bind(tempId).run();
-      return jsonResponse({ ok: false, code: "code_already_claimed", error: "Redemption code already claimed." }, 409);
+      return jsonResponse(
+        {
+          ok: false,
+          code: isMultiUse ? "code_exhausted" : "code_already_claimed",
+          error: isMultiUse ? "This campaign code has reached its redemption limit." : "Redemption code already claimed.",
+        },
+        409,
+      );
     }
 
     await env.HONORS_DB.prepare("UPDATE badge_holders SET holder_id = ? WHERE seq = ?")
@@ -664,10 +763,21 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
 
   const codeHash = await sha256Hex(rawCode);
   const codeRow = await env.HONORS_DB.prepare(
-    "SELECT status, holder_id FROM redemption_codes WHERE code_hash = ?",
+    "SELECT status, holder_id, max_uses FROM redemption_codes WHERE code_hash = ?",
   )
     .bind(codeHash)
-    .first<Pick<CodeRow, "status" | "holder_id">>();
+    .first<Pick<CodeRow, "status" | "holder_id" | "max_uses">>();
+
+  if (codeRow && codeRow.max_uses !== undefined && codeRow.max_uses !== null && Number(codeRow.max_uses) !== 1) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "campaign_code_no_recover",
+        error: "Shared campaign codes cannot be used to recover a personal plaque.",
+      },
+      400,
+    );
+  }
 
   if (!codeRow || codeRow.status !== "claimed" || !codeRow.holder_id) {
     return jsonResponse({ ok: false, code: "not_claimed", error: "No claimed credential found for this code." }, 404);
@@ -823,7 +933,7 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
   return jsonResponse({ ok: true, batch, badges, count: codes.length, codes });
 }
 
-const SUBMITTABLE_BADGES = new Set(["world_weaver", "chronicler", "arcane_forger", "pioneer"]);
+const SUBMITTABLE_BADGES = new Set(["world_weaver", "chronicler", "arcane_forger", "pioneer", "other"]);
 const SUBMIT_ACTION = "honors_submit";
 const SUBMIT_MAX_BODY_BYTES = 4096;
 const SUBMIT_MAX_PER_IP_24H = 3;
