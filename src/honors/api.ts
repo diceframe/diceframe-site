@@ -819,6 +819,7 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
   const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") || "120") || 120));
   const badgeFilter = (url.searchParams.get("badge") || "").trim().slice(0, 48);
   const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, MAX_DISPLAY_NAME_CHARS);
+  const sortMode = url.searchParams.get("sort") === "most" ? "most" : "newest";
 
   const catalog = await loadCatalog(env);
   if (!env.HONORS_DB) {
@@ -870,6 +871,10 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
       continue;
     }
     listed.push({ id: row.holder_id, name: row.display_name, badges: publicBadges });
+  }
+
+  if (sortMode === "most") {
+    listed.sort((a, b) => b.badges.length - a.badges.length);
   }
 
   const total = listed.length;
