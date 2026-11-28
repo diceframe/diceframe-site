@@ -330,7 +330,6 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 {visibleCodex.map((badge) => {
                   const isCounter = badge.wall_mode === "counter";
                   const isActive = !isCounter && badgeFilter === badge.id;
-                  const subtitle = pickBadgeField(badge.subtitle, language);
                   const desc = pickBadgeField(badge.description, language);
                   const obtain = pickBadgeField(badge.obtain_hint, language);
                   const countVal = data?.counters?.[badge.id] ?? 0;
@@ -361,11 +360,6 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             {isCounter ? t.counterLit(countVal) : t.modeListed}
                           </span>
                         </div>
-                        {subtitle && (
-                          <div className="text-xs font-semibold text-[#8c6318]">
-                            {subtitle}
-                          </div>
-                        )}
                         {desc && (
                           <p className="m-0 text-xs leading-relaxed text-[#2b404d]">
                             {desc}
