@@ -66,7 +66,25 @@ const copy = {
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
     pendingNotice: "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，合并到同一张铭牌",
-    mergePlaceholder: "可选：粘贴你之前的勋章领取码",
+    mergeHelpLabel: "什么是合并到同一张铭牌？",
+    mergeHelpBody:
+      "每位玩家在荣誉殿堂拥有一个个人专属编号（如 DF-0001，代表你的个人铭牌而非单枚勋章序号）。第一次兑换无需勾选；以后获得第 2 枚、第 3 枚勋章时勾选此项并粘贴旧的 DFB1. 领取码，新勋章会自动归集到你的同一个编号下，在客户端一起点亮、在荣誉墙同一张卡片展示。",
+    mergePlaceholder: "可选：粘贴你之前的 DFB1. 勋章领取码",
+    faqTitle: "常见问题",
+    faqItems: [
+      {
+        q: "DF-0001 是某枚勋章的序号吗？",
+        a: "不是。DF-xxxx 是你在 DiceFrame 荣誉殿堂的个人铭牌编号，你之后收藏的所有勋章都可以挂在这个专属编号下。",
+      },
+      {
+        q: "活动兑换码和 DFB1. 领取码有什么区别？",
+        a: "DF-XXXX-... 是一次性活动兑换码，只能在本页兑换；提交后生成的 DFB1.... 才是你的专属勋章领取码，请复制后贴进客户端「设置 → 荣誉殿堂」点亮。",
+      },
+      {
+        q: "换电脑或重装后勋章还在吗？",
+        a: "在。只要保存好 DFB1. 领取码（或用个人兑换码在本页「找回领取码」），随时可以重新粘贴恢复。",
+      },
+    ],
     savedBanner: (name: string, id: string) =>
       `已自动识别本机保存的铭牌「${name} (${id})」，新兑换的勋章将自动合并到同一块铭牌中。`,
     switchNewPlaque: "改用新铭牌",
@@ -108,7 +126,25 @@ const copy = {
     publicHint: "You will receive your badge code right away; public wall entries appear after review.",
     pendingNotice: "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "Merge into my existing plaque",
-    mergePlaceholder: "Optional: paste your previous badge code",
+    mergeHelpLabel: "What does merging into the same plaque mean?",
+    mergeHelpBody:
+      "Each member gets one personal serial ID (e.g. DF-0001, your personal plaque ID rather than a per-badge counter). Leave unchecked on your first redemption. When you earn a 2nd or 3rd badge later, check this box and paste your previous DFB1. badge code so all your badges stay unified under the same serial ID in both the client and the Honors Wall.",
+    mergePlaceholder: "Optional: paste your previous DFB1. badge code",
+    faqTitle: "Quick Guide",
+    faqItems: [
+      {
+        q: "Is DF-0001 a per-badge edition number?",
+        a: "No. DF-xxxx is your personal DiceFrame Honors plaque ID — all badges you earn later can be collected together under this same ID.",
+      },
+      {
+        q: "What is the difference between a redemption code and a DFB1. badge code?",
+        a: "DF-XXXX-... is a one-time event code redeemed on this page. The DFB1.... string generated here is your personal badge code to paste into DiceFrame Settings → Honors.",
+      },
+      {
+        q: "Will I keep my badges on a new computer?",
+        a: "Yes. Keep your DFB1. badge code (or use Recover with a personal code) and paste it into any DiceFrame installation anytime.",
+      },
+    ],
     savedBanner: (name: string, id: string) =>
       `Recognized your saved plaque "${name} (${id})" on this browser — new badges will merge into it automatically.`,
     switchNewPlaque: "Create new plaque instead",
@@ -147,6 +183,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [displayName, setDisplayName] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [showMerge, setShowMerge] = useState(false);
+  const [showMergeHelp, setShowMergeHelp] = useState(false);
   const [existingToken, setExistingToken] = useState("");
   const [savedPlaque, setSavedPlaque] = useState<SavedPlaque | null>(null);
   const [busy, setBusy] = useState(false);
@@ -354,15 +391,31 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   </label>
 
                   <div className="space-y-2">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--muted)]">
-                      <input
-                        type="checkbox"
-                        checked={showMerge}
-                        onChange={(e) => setShowMerge(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-[var(--gold)]"
-                      />
-                      <span>{t.mergeToggle}</span>
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--muted)]">
+                        <input
+                          type="checkbox"
+                          checked={showMerge}
+                          onChange={(e) => setShowMerge(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[var(--gold)]"
+                        />
+                        <span>{t.mergeToggle}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowMergeHelp((v) => !v)}
+                        aria-label={t.mergeHelpLabel}
+                        title={t.mergeHelpLabel}
+                        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[rgba(215,179,91,0.55)] text-[11px] font-bold leading-none text-[var(--gold-bright)] transition hover:bg-[rgba(215,179,91,0.2)]"
+                      >
+                        ?
+                      </button>
+                    </div>
+                    {showMergeHelp && (
+                      <p className="m-0 rounded-lg border border-[var(--line)] bg-[rgba(7,17,29,0.68)] px-3 py-2 text-xs leading-relaxed text-[var(--paper-pale)]">
+                        {t.mergeHelpBody}
+                      </p>
+                    )}
                     {showMerge && (
                       <input
                         type="text"
@@ -458,6 +511,23 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                 )}
               </div>
             )}
+
+            {/* Quick FAQ */}
+            <details className="rounded-xl border border-[#cde0e2] bg-white px-5 py-4 text-[#0f1f2e] shadow-xs">
+              <summary className="cursor-pointer text-sm font-semibold text-[#0b1826]">
+                {t.faqTitle}
+              </summary>
+              <dl className="mt-3 mb-0 space-y-3 border-t border-[#e4eff1] pt-3">
+                {t.faqItems.map((item) => (
+                  <div key={item.q}>
+                    <dt className="text-xs font-semibold text-[#173545]">{item.q}</dt>
+                    <dd className="mt-0.5 ml-0 text-xs leading-relaxed text-[#3d5460]">
+                      {item.a}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
 
             <div className="text-center">
               <a
