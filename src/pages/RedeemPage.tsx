@@ -91,14 +91,14 @@ const copy = {
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
     pendingNotice:
       "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
-    mergeToggle: "我已有勋章，合并到同一张铭牌",
-    mergeHelpLabel: "什么是合并到同一张铭牌？",
+    mergeToggle: "我已有勋章，把新勋章合并进去",
+    mergeHelpLabel: "为什么要贴旧的 DFB1. 领取码？",
     mergeHelpBody:
-      "每枚勋章都有独立的藏品获得序号（如 先驱者 #0001），同时你在荣誉殿堂拥有一个个人铭牌号（如 DF-0001）。第一次兑换无需勾选；以后获得第 2 枚、第 3 枚勋章时勾选此项并粘贴旧的 DFB1. 领取码，即可把所有勋章收纳到你的同一张铭牌下，各自保留独立藏品序号。",
-    mergePlaceholder: "可选：粘贴你之前的 DFB1. 勋章领取码",
+      "因为 DiceFrame 没有账号密码，你之前拿到的那串 DFB1. 领取码就是证明「你是本人」的钥匙。把它贴在下面，新勋章就会和旧勋章合并到一起（回客户端一次点亮全部勋章）；如果你是第一次领勋章，不用勾选这里。",
+    mergePlaceholder: "粘贴你上次领到的 DFB1. 开头领取码",
     savedBanner: (name: string, id: string) =>
-      `已自动识别本机保存的铭牌「${name} (${id})」，新兑换的勋章将自动合并到同一块铭牌中。`,
-    switchNewPlaque: "改用新铭牌",
+      `已自动关联你本机保存的「${name} (${id})」，新兑换的勋章会自动和旧勋章合并到一起。`,
+    switchNewPlaque: "不合并，另建新卡",
     faqTitle: "常见问题",
     faqItems: [
       {
@@ -154,14 +154,14 @@ const copy = {
       "You will receive your badge code right away; public wall entries appear after review.",
     pendingNotice:
       "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
-    mergeToggle: "Merge into my existing plaque",
-    mergeHelpLabel: "What does merging into the same plaque mean?",
+    mergeToggle: "I already have badges — merge this one in",
+    mergeHelpLabel: "Why paste my previous DFB1. badge code?",
     mergeHelpBody:
-      "Each badge carries its own collector edition serial (e.g. Pioneer #0001), while DF-xxxx is your personal plaque ID. Leave unchecked on your first redemption; when you earn a 2nd or 3rd badge later, check this box and paste your previous DFB1. code so every badge stays grouped under your plaque with its own edition serial.",
-    mergePlaceholder: "Optional: paste your previous DFB1. badge code",
+      "Since DiceFrame has no accounts or passwords, your previous DFB1. badge code proves it is you. Paste it below so the new badge merges with your existing ones in one code. Leave unchecked if this is your first badge.",
+    mergePlaceholder: "Paste your previous DFB1. badge code",
     savedBanner: (name: string, id: string) =>
-      `Recognized your saved plaque "${name} (${id})" on this browser — new badges will merge into it automatically.`,
-    switchNewPlaque: "Create new plaque instead",
+      `Linked to your saved badges for "${name} (${id})" — new badges will merge automatically.`,
+    switchNewPlaque: "Don't merge",
     faqTitle: "Quick Guide",
     faqItems: [
       {
@@ -442,7 +442,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                     </span>
                   </label>
 
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#314a56]">
                         <input
@@ -464,17 +464,17 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       </button>
                     </div>
                     {showMergeHelp && (
-                      <p className="m-0 rounded-lg border border-[#d6e5e7] bg-[#f5fafa] px-3 py-2 text-xs leading-relaxed text-[#29414e]">
+                      <p className="m-0 rounded-lg border border-[#d6e5e7] bg-[#f5fafa] px-3.5 py-2.5 text-xs leading-relaxed text-[#29414e]">
                         {t.mergeHelpBody}
                       </p>
                     )}
-                    {showMerge && (
+                    {showMerge && !(savedPlaque && existingToken === savedPlaque.token) && (
                       <input
                         type="text"
                         value={existingToken}
                         onChange={(e) => setExistingToken(e.target.value)}
                         placeholder={t.mergePlaceholder}
-                        className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2 font-mono text-xs text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
+                        className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 font-mono text-xs text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                       />
                     )}
                   </div>
