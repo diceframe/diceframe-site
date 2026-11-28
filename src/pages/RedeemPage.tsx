@@ -10,6 +10,7 @@ interface RedeemResult {
     name: string;
     badges: string[];
     is_public: boolean;
+    wall_status?: string;
     iat: number;
   };
 }
@@ -24,9 +25,10 @@ const copy = {
     codeLabel: "一次性兑换码",
     codePlaceholder: "例如：DF-K7M2-9X4P-Q8V3",
     nameLabel: "刻在勋章与铭牌上的署名",
-    namePlaceholder: "输入你希望展示的冒险者昵称（1~64 字）",
-    publicLabel: "将我的署名与上墙荣誉展示在社区荣誉墙",
-    publicHint: "取消勾选则仅生成个人离线凭证，不公开展示。",
+    namePlaceholder: "输入你希望展示的冒险者昵称（1~20 字，禁链接与联系方式）",
+    publicLabel: "申请将我的署名与上墙荣誉展示在社区荣誉墙",
+    publicHint: "离线凭证会立即发放；公开署名将在组织者审核通过后展示于社区荣誉墙。",
+    pendingNotice: "你的公开署名已提交审核，审核通过后将自动展示于社区荣誉墙；当前离线凭证可立即在客户端点亮。",
     mergeToggle: "我已有旧凭证，想把新勋章合并到同一张铭牌",
     mergePlaceholder: "可选：粘贴已有的 DFB1.xxx 凭证码",
     submitRedeem: "核销并生成离线凭证",
@@ -54,9 +56,10 @@ const copy = {
     codeLabel: "One-time redemption code",
     codePlaceholder: "e.g. DF-K7M2-9X4P-Q8V3",
     nameLabel: "Engraved display name",
-    namePlaceholder: "Name to engrave on your plaque (1–64 chars)",
-    publicLabel: "List my name and eligible honors on the community wall",
-    publicHint: "Uncheck to keep your credential completely private.",
+    namePlaceholder: "Name to engrave on your plaque (1–20 chars, no URLs or contacts)",
+    publicLabel: "Submit my name and eligible honors to the community wall",
+    publicHint: "Your offline credential is issued immediately; public wall listings appear after organizer review.",
+    pendingNotice: "Your public wall entry is pending organizer review. You can unlock your offline credential right away.",
     mergeToggle: "Merge into my existing honor plaque",
     mergePlaceholder: "Optional: paste your existing DFB1.xxx credential",
     submitRedeem: "Redeem & Issue Credential",
@@ -230,7 +233,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                     </label>
                     <input
                       type="text"
-                      maxLength={64}
+                      maxLength={20}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder={t.namePlaceholder}
@@ -351,6 +354,11 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                 </div>
 
                 <p className="m-0 text-xs text-[var(--muted)]">{t.nextStep}</p>
+                {result.holder.is_public && result.holder.wall_status === "pending" && (
+                  <p className="m-0 rounded-lg border border-[rgba(85,185,189,0.35)] bg-[rgba(85,185,189,0.1)] px-3 py-2 text-xs text-[var(--cyan-bright)]">
+                    {t.pendingNotice}
+                  </p>
+                )}
               </div>
             )}
 

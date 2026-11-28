@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS badge_holders (
   display_name TEXT NOT NULL,
   badges_json TEXT NOT NULL,
   is_public INTEGER NOT NULL DEFAULT 1,
+  wall_status TEXT NOT NULL DEFAULT 'pending',
   revoked INTEGER NOT NULL DEFAULT 0,
   issued_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
