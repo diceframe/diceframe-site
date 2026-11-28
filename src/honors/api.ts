@@ -690,9 +690,13 @@ async function handleRedeem(
     const seq = Number(insertRes.meta.last_row_id || 1);
     finalHolderId = `DF-${String(seq).padStart(4, "0")}`;
 
+    await env.HONORS_DB.prepare("UPDATE badge_holders SET holder_id = ? WHERE seq = ?")
+      .bind(finalHolderId, seq)
+      .run();
+
     const consumed = await consumeCode(finalHolderId);
     if (!consumed) {
-      await env.HONORS_DB.prepare("DELETE FROM badge_holders WHERE holder_id = ?").bind(tempId).run();
+      await env.HONORS_DB.prepare("DELETE FROM badge_holders WHERE seq = ?").bind(seq).run();
       return jsonResponse(
         {
           ok: false,
@@ -702,10 +706,6 @@ async function handleRedeem(
         409,
       );
     }
-
-    await env.HONORS_DB.prepare("UPDATE badge_holders SET holder_id = ? WHERE seq = ?")
-      .bind(finalHolderId, seq)
-      .run();
   }
 
   const token = await signToken(
