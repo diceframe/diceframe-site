@@ -11,6 +11,8 @@ export default tseslint.config(
       "node_modules/**",
       "public/**",
       "src/routeTree.gen.ts",
+      "workers/honors/.wrangler/**",
+      "workers/honors/out/**",
     ],
   },
   js.configs.recommended,

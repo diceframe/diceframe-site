@@ -12,13 +12,17 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as HonorsRouteImport } from './routes/honors'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RedeemRouteImport } from './routes/redeem'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DocsDocIdRouteImport } from './routes/docs.$docId'
 import { Route as EnIndexRouteImport } from './routes/en.index'
 import { Route as EnAboutRouteImport } from './routes/en.about'
 import { Route as EnContactRouteImport } from './routes/en.contact'
+import { Route as EnHonorsRouteImport } from './routes/en.honors'
 import { Route as EnPrivacyRouteImport } from './routes/en.privacy'
+import { Route as EnRedeemRouteImport } from './routes/en.redeem'
 import { Route as EnTermsRouteImport } from './routes/en.terms'
 import { Route as EnDocsDocIdRouteImport } from './routes/en.docs.$docId'
 
@@ -37,9 +41,19 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HonorsRoute = HonorsRouteImport.update({
+  id: '/honors',
+  path: '/honors',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RedeemRoute = RedeemRouteImport.update({
+  id: '/redeem',
+  path: '/redeem',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -67,9 +81,19 @@ const EnContactRoute = EnContactRouteImport.update({
   path: '/en/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EnHonorsRoute = EnHonorsRouteImport.update({
+  id: '/en/honors',
+  path: '/en/honors',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EnPrivacyRoute = EnPrivacyRouteImport.update({
   id: '/en/privacy',
   path: '/en/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnRedeemRoute = EnRedeemRouteImport.update({
+  id: '/en/redeem',
+  path: '/en/redeem',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EnTermsRoute = EnTermsRouteImport.update({
@@ -87,12 +111,16 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/contact': typeof ContactRoute
+  '/honors': typeof HonorsRoute
   '/privacy': typeof PrivacyRoute
+  '/redeem': typeof RedeemRoute
   '/terms': typeof TermsRoute
   '/docs/$docId': typeof DocsDocIdRoute
   '/en/about': typeof EnAboutRoute
   '/en/contact': typeof EnContactRoute
+  '/en/honors': typeof EnHonorsRoute
   '/en/privacy': typeof EnPrivacyRoute
+  '/en/redeem': typeof EnRedeemRoute
   '/en/terms': typeof EnTermsRoute
   '/en/': typeof EnIndexRoute
   '/en/docs/$docId': typeof EnDocsDocIdRoute
@@ -101,12 +129,16 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/contact': typeof ContactRoute
+  '/honors': typeof HonorsRoute
   '/privacy': typeof PrivacyRoute
+  '/redeem': typeof RedeemRoute
   '/terms': typeof TermsRoute
   '/docs/$docId': typeof DocsDocIdRoute
   '/en/about': typeof EnAboutRoute
   '/en/contact': typeof EnContactRoute
+  '/en/honors': typeof EnHonorsRoute
   '/en/privacy': typeof EnPrivacyRoute
+  '/en/redeem': typeof EnRedeemRoute
   '/en/terms': typeof EnTermsRoute
   '/en': typeof EnIndexRoute
   '/en/docs/$docId': typeof EnDocsDocIdRoute
@@ -116,12 +148,16 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/contact': typeof ContactRoute
+  '/honors': typeof HonorsRoute
   '/privacy': typeof PrivacyRoute
+  '/redeem': typeof RedeemRoute
   '/terms': typeof TermsRoute
   '/docs/$docId': typeof DocsDocIdRoute
   '/en/about': typeof EnAboutRoute
   '/en/contact': typeof EnContactRoute
+  '/en/honors': typeof EnHonorsRoute
   '/en/privacy': typeof EnPrivacyRoute
+  '/en/redeem': typeof EnRedeemRoute
   '/en/terms': typeof EnTermsRoute
   '/en/': typeof EnIndexRoute
   '/en/docs/$docId': typeof EnDocsDocIdRoute
@@ -132,12 +168,16 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/contact'
+    | '/honors'
     | '/privacy'
+    | '/redeem'
     | '/terms'
     | '/docs/$docId'
     | '/en/about'
     | '/en/contact'
+    | '/en/honors'
     | '/en/privacy'
+    | '/en/redeem'
     | '/en/terms'
     | '/en/'
     | '/en/docs/$docId'
@@ -146,12 +186,16 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/contact'
+    | '/honors'
     | '/privacy'
+    | '/redeem'
     | '/terms'
     | '/docs/$docId'
     | '/en/about'
     | '/en/contact'
+    | '/en/honors'
     | '/en/privacy'
+    | '/en/redeem'
     | '/en/terms'
     | '/en'
     | '/en/docs/$docId'
@@ -160,12 +204,16 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/contact'
+    | '/honors'
     | '/privacy'
+    | '/redeem'
     | '/terms'
     | '/docs/$docId'
     | '/en/about'
     | '/en/contact'
+    | '/en/honors'
     | '/en/privacy'
+    | '/en/redeem'
     | '/en/terms'
     | '/en/'
     | '/en/docs/$docId'
@@ -175,12 +223,16 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   ContactRoute: typeof ContactRoute
+  HonorsRoute: typeof HonorsRoute
   PrivacyRoute: typeof PrivacyRoute
+  RedeemRoute: typeof RedeemRoute
   TermsRoute: typeof TermsRoute
   DocsDocIdRoute: typeof DocsDocIdRoute
   EnAboutRoute: typeof EnAboutRoute
   EnContactRoute: typeof EnContactRoute
+  EnHonorsRoute: typeof EnHonorsRoute
   EnPrivacyRoute: typeof EnPrivacyRoute
+  EnRedeemRoute: typeof EnRedeemRoute
   EnTermsRoute: typeof EnTermsRoute
   EnIndexRoute: typeof EnIndexRoute
   EnDocsDocIdRoute: typeof EnDocsDocIdRoute
@@ -209,11 +261,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/honors': {
+      id: '/honors'
+      path: '/honors'
+      fullPath: '/honors'
+      preLoaderRoute: typeof HonorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/redeem': {
+      id: '/redeem'
+      path: '/redeem'
+      fullPath: '/redeem'
+      preLoaderRoute: typeof RedeemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -251,11 +317,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EnContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/en/honors': {
+      id: '/en/honors'
+      path: '/en/honors'
+      fullPath: '/en/honors'
+      preLoaderRoute: typeof EnHonorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/en/privacy': {
       id: '/en/privacy'
       path: '/en/privacy'
       fullPath: '/en/privacy'
       preLoaderRoute: typeof EnPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/redeem': {
+      id: '/en/redeem'
+      path: '/en/redeem'
+      fullPath: '/en/redeem'
+      preLoaderRoute: typeof EnRedeemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/en/terms': {
@@ -279,12 +359,16 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   ContactRoute: ContactRoute,
+  HonorsRoute: HonorsRoute,
   PrivacyRoute: PrivacyRoute,
+  RedeemRoute: RedeemRoute,
   TermsRoute: TermsRoute,
   DocsDocIdRoute: DocsDocIdRoute,
   EnAboutRoute: EnAboutRoute,
   EnContactRoute: EnContactRoute,
+  EnHonorsRoute: EnHonorsRoute,
   EnPrivacyRoute: EnPrivacyRoute,
+  EnRedeemRoute: EnRedeemRoute,
   EnTermsRoute: EnTermsRoute,
   EnIndexRoute: EnIndexRoute,
   EnDocsDocIdRoute: EnDocsDocIdRoute,

@@ -31,3 +31,7 @@
 
 # local Cloudflare variables
 .dev.vars*
+
+# generated plaintext redemption codes and worker local state
+workers/honors/out/
+workers/honors/.wrangler/

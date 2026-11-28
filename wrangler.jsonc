@@ -24,6 +24,13 @@
       "zone_name": "diceframe.com"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "HONORS_DB",
+      "database_name": "diceframe-honors",
+      "database_id": "dc394933-bb4b-46ed-8956-8b81ddb65f55"
+    }
+  ],
   "observability": {
     "enabled": true
   }
