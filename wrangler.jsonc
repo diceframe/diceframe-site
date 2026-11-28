@@ -25,7 +25,9 @@
     }
   ],
   "vars": {
-    "GITHUB_REVIEW_REPO": "diceframe/honors-ops"
+    "GITHUB_REVIEW_REPO": "diceframe/honors-ops",
+    "TURNSTILE_SITEKEY": "0x4AAAAAAGXNLJiIriaQsqnC",
+    "TURNSTILE_HOSTNAMES": "diceframe.com,www.diceframe.com"
   },
   "d1_databases": [
     {

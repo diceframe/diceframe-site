@@ -11,15 +11,18 @@
  * - Cloudflare Web Analytics is enabled on the zone: Cloudflare injects its
  *   beacon script (static.cloudflareinsights.com), which reports to
  *   cloudflareinsights.com. Both must stay allowed or the beacon breaks.
+ * - Cloudflare Turnstile (challenges.cloudflare.com) protects the honors
+ *   submission form on /honors; allowed only in script-src and frame-src.
  * - Everything else — scripts, styles, fonts, data fetches — is same-origin.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://cloudflareinsights.com",
+  "frame-src 'self' https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -22,6 +22,12 @@ export interface HonorsEnv {
   GITHUB_REVIEW_REPO?: string;
   /** Fine-grained GitHub token scoped ONLY to Issues:Write on GITHUB_REVIEW_REPO (Cloudflare Secret). */
   GITHUB_REVIEW_TOKEN?: string;
+  /** Cloudflare Turnstile secret key (Cloudflare Secret, never exposed to client). */
+  TURNSTILE_SECRET?: string;
+  /** Public Cloudflare Turnstile sitekey. */
+  TURNSTILE_SITEKEY?: string;
+  /** Comma-separated allowed hostnames returned by Turnstile siteverify (production must omit localhost). */
+  TURNSTILE_HOSTNAMES?: string;
 }
 
 export interface ExecutionContextLike {
@@ -817,6 +823,301 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
   return jsonResponse({ ok: true, batch, badges, count: codes.length, codes });
 }
 
+const SUBMITTABLE_BADGES = new Set(["world_weaver", "chronicler", "arcane_forger", "pioneer"]);
+const SUBMIT_ACTION = "honors_submit";
+const SUBMIT_MAX_BODY_BYTES = 4096;
+const SUBMIT_MAX_PER_IP_24H = 3;
+const SUBMIT_MAX_GLOBAL_24H = 100;
+const SUBMIT_URL_DEDUPE_SECONDS = 7 * 86400;
+
+function sanitizeInlineText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(CONTROL_OR_INVISIBLE_RE, " ")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeMultilineText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    // Keep \n, strip all other control/bidi chars
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function neutralizeMarkdownCode(text: string): string {
+  return text.replace(/`/g, "'").replace(/@/g, "@\u200B");
+}
+
+function validateSubmissionUrl(raw: unknown): { ok: true; url: string; host: string } | { ok: false; error: string } {
+  const cleaned = sanitizeInlineText(raw, 320);
+  if (!cleaned || cleaned.length < 10 || cleaned.length > 300) {
+    return { ok: false, error: "Please provide a valid https:// link (10–300 characters)." };
+  }
+  if (/[\s<>[\]`"'\\]/.test(cleaned)) {
+    return { ok: false, error: "Work link contains unsupported characters." };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    return { ok: false, error: "Work link must be a valid https:// URL." };
+  }
+  if (parsed.protocol !== "https:") {
+    return { ok: false, error: "Work link must start with https://." };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes(".") || host === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    return { ok: false, error: "Work link must point to a public website." };
+  }
+  return { ok: true, url: parsed.toString(), host };
+}
+
+async function verifyTurnstileToken(
+  token: string,
+  clientIp: string,
+  env: HonorsEnv,
+): Promise<boolean> {
+  const secret = (env.TURNSTILE_SECRET || "").trim();
+  const expectedHostnames = new Set(
+    (env.TURNSTILE_HOSTNAMES || "")
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (!secret || expectedHostnames.size === 0) return false;
+  if (typeof token !== "string" || token.length === 0 || token.length > 2048) return false;
+
+  const form = new URLSearchParams({
+    secret,
+    response: token,
+  });
+  if (clientIp) form.set("remoteip", clientIp);
+
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(10_000),
+      body: form,
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      success?: boolean;
+      action?: string;
+      hostname?: string;
+    };
+    const hostname = String(data.hostname || "").toLowerCase();
+    return Boolean(
+      data.success === true &&
+        data.action === SUBMIT_ACTION &&
+        expectedHostnames.has(hostname),
+    );
+  } catch {
+    // Fail closed on network/timeout/JSON errors
+    return false;
+  }
+}
+
+async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Response> {
+  const repo = (env.GITHUB_REVIEW_REPO || "").trim();
+  const ghToken = (env.GITHUB_REVIEW_TOKEN || "").trim();
+  if (!env.HONORS_DB || !env.TURNSTILE_SECRET || !repo || !ghToken) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "submission_unavailable",
+        error: "Submission channel is temporarily unavailable. Please reach us via GitHub or QQ group.",
+      },
+      503,
+    );
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (contentLength > SUBMIT_MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, code: "payload_too_large", error: "Request body is too large." }, 413);
+  }
+
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid request body." }, 400);
+  }
+  if (new TextEncoder().encode(rawText).byteLength > SUBMIT_MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, code: "payload_too_large", error: "Request body is too large." }, 413);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object") throw new Error("not object");
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid JSON body." }, 400);
+  }
+
+  // Honeypot trap for simple automated bots
+  if (typeof body.website === "string" && body.website.trim().length > 0) {
+    return jsonResponse({ ok: false, code: "invalid_request", error: "Invalid request." }, 400);
+  }
+
+  const badgeId = sanitizeInlineText(body.badge_id, 48);
+  if (!SUBMITTABLE_BADGES.has(badgeId)) {
+    return jsonResponse({ ok: false, code: "invalid_badge", error: "Please choose a valid badge category." }, 400);
+  }
+
+  const urlCheck = validateSubmissionUrl(body.work_url);
+  if (!urlCheck.ok) {
+    return jsonResponse({ ok: false, code: "invalid_url", error: urlCheck.error }, 400);
+  }
+
+  const contact = sanitizeInlineText(body.contact, 120);
+  if (contact.length < 3) {
+    return jsonResponse(
+      { ok: false, code: "invalid_contact", error: "Please provide a valid contact (email, QQ, or handle)." },
+      400,
+    );
+  }
+
+  const note = sanitizeMultilineText(body.note, 300);
+  const turnstileToken = typeof body.turnstile_token === "string" ? body.turnstile_token.trim() : "";
+  const clientIp =
+    (request.headers.get("CF-Connecting-IP") || "").trim() ||
+    (request.headers.get("X-Forwarded-For") || "").split(",")[0]?.trim() ||
+    "";
+
+  const verified = await verifyTurnstileToken(turnstileToken, clientIp, env);
+  if (!verified) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "turnstile_failed",
+        error: "Human verification failed or expired. Please complete the check and try again.",
+      },
+      403,
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const ipHash = await sha256Hex(`submit-ip:${clientIp || "unknown"}`);
+  const urlHash = await sha256Hex(`submit-url:${urlCheck.url.toLowerCase()}`);
+
+  const [ipCountRow, urlDupRow, globalCountRow] = await Promise.all([
+    env.HONORS_DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM honors_submissions WHERE ip_hash = ? AND created_at > ?",
+    )
+      .bind(ipHash, now - 86400)
+      .first<{ cnt: number }>(),
+    env.HONORS_DB.prepare(
+      "SELECT id FROM honors_submissions WHERE work_url_hash = ? AND created_at > ? LIMIT 1",
+    )
+      .bind(urlHash, now - SUBMIT_URL_DEDUPE_SECONDS)
+      .first<{ id: number }>(),
+    env.HONORS_DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM honors_submissions WHERE created_at > ?",
+    )
+      .bind(now - 86400)
+      .first<{ cnt: number }>(),
+  ]);
+
+  if ((ipCountRow?.cnt ?? 0) >= SUBMIT_MAX_PER_IP_24H) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "rate_limited",
+        error: "Too many submissions from your network today. Please try again tomorrow.",
+      },
+      429,
+    );
+  }
+  if (urlDupRow) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "duplicate_submission",
+        error: "This work link was already submitted recently and is awaiting review.",
+      },
+      409,
+    );
+  }
+  if ((globalCountRow?.cnt ?? 0) >= SUBMIT_MAX_GLOBAL_24H) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "global_limit",
+        error: "Submission queue is busy today. Please try again later.",
+      },
+      429,
+    );
+  }
+
+  const safeBadge = neutralizeMarkdownCode(badgeId);
+  const safeHost = neutralizeMarkdownCode(urlCheck.host);
+  const safeContact = neutralizeMarkdownCode(contact);
+  const safeNote = (note || "(无)").replace(/```/g, "'''").replace(/@/g, "@\u200B");
+
+  const issueTitle = `[投稿] ${safeBadge} · ${safeHost}`;
+  const issueBody = [
+    "### 社区作品投稿 / 勋章申请",
+    "",
+    `- **申请勋章**: \`${safeBadge}\``,
+    `- **作品/贡献链接**: ${urlCheck.url}`,
+    `- **私密联系方式**: \`${safeContact}\``,
+    `- **提交时间 (UTC)**: \`${new Date(now * 1000).toISOString()}\``,
+    "",
+    "#### 补充说明",
+    "```text",
+    safeNote,
+    "```",
+    "",
+    "---",
+    "审核通过后，请在 `Actions → Generate Redemption Codes` 生成对应勋章兑换码，并私发给上面的联系方式，完成后手动关闭本 Issue。",
+  ].join("\n");
+
+  const ghRes = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ghToken}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "diceframe-honors-worker",
+      "Content-Type": "application/json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify({
+      title: issueTitle,
+      body: issueBody,
+      labels: ["submission"],
+    }),
+  });
+
+  if (!ghRes.ok) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "upstream_error",
+        error: "Failed to record submission. Please try again later.",
+      },
+      502,
+    );
+  }
+
+  await env.HONORS_DB.prepare(
+    "INSERT INTO honors_submissions (ip_hash, badge_id, work_url_hash, created_at) VALUES (?, ?, ?, ?)",
+  )
+    .bind(ipHash, badgeId, urlHash, now)
+    .run();
+
+  return jsonResponse({ ok: true }, 201);
+}
+
 export async function handleHonorsApi(
   request: Request,
   env: HonorsEnv,
@@ -836,6 +1137,9 @@ export async function handleHonorsApi(
   }
   if (request.method === "POST" && pathname === "/api/recover") {
     return handleRecover(request, env);
+  }
+  if (request.method === "POST" && pathname === "/api/submit") {
+    return handleSubmitWork(request, env);
   }
   if (request.method === "POST" && pathname === "/api/admin/codes") {
     return handleAdminCreateCodes(request, env);
