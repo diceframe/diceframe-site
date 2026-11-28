@@ -1089,9 +1089,9 @@ async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Respo
   }
 
   const contact = sanitizeInlineText(body.contact, 120);
-  if (contact.length < 3) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)) {
     return jsonResponse(
-      { ok: false, code: "invalid_contact", error: "Please provide a valid contact (email, QQ, or handle)." },
+      { ok: false, code: "invalid_contact", error: "Please provide a valid email address." },
       400,
     );
   }
@@ -1179,7 +1179,7 @@ async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Respo
     "",
     `- **申请勋章**: \`${safeBadge}\``,
     `- **作品/贡献链接**: ${urlCheck.url}`,
-    `- **私密联系方式**: \`${safeContact}\``,
+    `- **接收邮箱**: \`${safeContact}\``,
     `- **提交时间 (UTC)**: \`${new Date(now * 1000).toISOString()}\``,
     "",
     "#### 补充说明",

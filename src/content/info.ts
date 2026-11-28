@@ -85,7 +85,7 @@ const zh: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "作品投稿与纪念勋章申请",
         paragraphs: [
-          "如果你分享了跑团战报、创作了世界书与模组，或贡献了代码与翻译，可直接在荣誉墙页面私密提交链接与联系方式。",
+          "如果你分享了跑团战报、创作了世界书与模组，或贡献了代码与翻译，可直接在荣誉墙页面私密提交链接与接收邮箱。",
         ],
         links: [{ label: "前往投稿与申请", href: "/honors#submit" }],
       },
