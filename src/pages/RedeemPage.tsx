@@ -75,6 +75,8 @@ const FALLBACK_BADGE_NAMES: Record<string, { zh: string; en: string }> = {
   chronicler: { zh: "吟游诗人", en: "Chronicler" },
   arcane_forger: { zh: "工坊匠人", en: "Arcane Forger" },
   voyage_mark: { zh: "启航印记", en: "Voyage Mark" },
+  core_dev: { zh: "核心开发者", en: "Core Developer" },
+  lantern_keeper: { zh: "提灯人", en: "Lantern Keeper" },
 };
 
 const copy = {
