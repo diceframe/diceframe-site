@@ -1,6 +1,6 @@
 import handler from "@tanstack/react-start/server-entry";
 import { DEFAULT_DOC_ID, findDocByLegacyValue } from "./docs/documents";
-import { handleHonorsApi, type HonorsEnv } from "./honors/api";
+import { handleHonorsApi, type ExecutionContextLike, type HonorsEnv } from "./honors/api";
 import { SECURITY_HEADERS } from "./securityHeaders";
 
 const CANONICAL_HOST = "diceframe.com";
@@ -131,6 +131,7 @@ export default {
       const apiResponse = await handleHonorsApi(
         request,
         (env ?? {}) as HonorsEnv,
+        ctx as ExecutionContextLike | undefined,
       );
       const apiHeaders = new Headers(apiResponse.headers);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) {

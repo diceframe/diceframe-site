@@ -64,10 +64,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
   const [badgeFilter, setBadgeFilter] = useState("");
   const [queryInput, setQueryInput] = useState("");
-  const [queryApplied, setQueryApplied] = useState("");
   const [page, setPage] = useState(1);
 
-  const requestKey = `${page}:${badgeFilter}:${queryApplied}`;
+  const requestKey = `${page}:${badgeFilter}`;
   const [wallState, setWallState] = useState<{
     key: string;
     data: WallApiResponse | null;
@@ -76,9 +75,8 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ page: String(page), limit: "60" });
+    const params = new URLSearchParams({ page: String(page), limit: "120" });
     if (badgeFilter) params.set("badge", badgeFilter);
-    if (queryApplied) params.set("q", queryApplied);
 
     fetch(`${HONORS_API_BASE}/api/honors?${params.toString()}`)
       .then(async (res) => {
@@ -95,11 +93,20 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
     return () => {
       active = false;
     };
-  }, [page, badgeFilter, queryApplied, requestKey]);
+  }, [page, badgeFilter, requestKey]);
 
   const loading = wallState.key !== requestKey;
   const unavailable = wallState.key === requestKey && wallState.unavailable;
   const data = wallState.data;
+  const visibleItems = useMemo(() => {
+    const raw = data?.items ?? [];
+    const q = queryInput.trim().toLowerCase();
+    if (!q) return raw;
+    return raw.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q),
+    );
+  }, [data, queryInput]);
 
   const catalog = useMemo(() => data?.catalog ?? [], [data]);
   const catalogMap = useMemo(
@@ -196,28 +203,15 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
               ))}
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setQueryApplied(queryInput.trim());
-                setPage(1);
-              }}
-              className="flex items-center gap-2"
-            >
+            <div className="flex items-center gap-2">
               <input
                 type="search"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="w-52 rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-3 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--gold)]"
+                className="w-56 rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-3 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--gold)]"
               />
-              <button
-                type="submit"
-                className="cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--ink-panel)] px-3 py-1.5 text-xs text-[var(--paper-pale)] hover:border-[var(--gold)]"
-              >
-                {t.searchBtn}
-              </button>
-            </form>
+            </div>
           </div>
 
           {/* Grid */}
@@ -229,13 +223,13 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
             <div className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-10 text-center text-sm text-[var(--muted)]">
               {t.unavailable}
             </div>
-          ) : !data?.items?.length ? (
+          ) : !visibleItems.length ? (
             <div className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-10 text-center text-sm text-[var(--muted)]">
               {t.empty}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-              {data.items.map((holder) => (
+              {visibleItems.map((holder) => (
                 <article
                   key={holder.id}
                   className="rounded-xl border border-[var(--line)] bg-[var(--ink-panel)] p-4 transition hover:border-[rgba(215,179,91,0.5)]"

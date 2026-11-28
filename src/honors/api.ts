@@ -1,8 +1,11 @@
 /**
  * DiceFrame Honors API mounted at `/badge/api/*` on `diceframe-official`.
  *
- * Signs offline Ed25519 credentials compatible with DiceFrame backend
- * `src/webui/services/honors.py` (`DFB1.<b64url(canonical_json)>.<b64url(sig)>`).
+ * - Validates display names against length, URL/domain, phone/QQ digit runs,
+ *   invisible/control characters, and optional secret blocked terms.
+ * - Issues offline Ed25519 credentials immediately (`DFB1.<b64url>.<sig>`).
+ * - Places public wall submissions in `wall_status = 'pending'` until approved
+ *   via the private organizer repository (`GITHUB_REVIEW_REPO`).
  */
 
 export interface HonorsEnv {
@@ -13,6 +16,16 @@ export interface HonorsEnv {
   ADMIN_SECRET?: string;
   /** Optional remote badge catalog JSON URL (e.g. from diceframe-content). */
   HONORS_CATALOG_URL?: string;
+  /** Optional comma-separated blocked terms for display name filtering (Cloudflare Secret). */
+  HONORS_BLOCKED_TERMS?: string;
+  /** Private GitHub repo receiving pending wall-review issues, e.g. "diceframe/honors-ops". */
+  GITHUB_REVIEW_REPO?: string;
+  /** Fine-grained GitHub token scoped ONLY to Issues:Write on GITHUB_REVIEW_REPO (Cloudflare Secret). */
+  GITHUB_REVIEW_TOKEN?: string;
+}
+
+export interface ExecutionContextLike {
+  waitUntil?(promise: Promise<unknown>): void;
 }
 
 interface D1DatabaseLike {
@@ -42,6 +55,7 @@ interface HolderRow {
   display_name: string;
   badges_json: string;
   is_public: number;
+  wall_status?: string;
   revoked: number;
   issued_at: number;
   updated_at: number;
@@ -70,9 +84,17 @@ interface BadgeCatalogEntry {
 }
 
 const TOKEN_PREFIX = "DFB1";
+const MAX_DISPLAY_NAME_CHARS = 20;
 const BADGE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const HOLDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_OR_INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const URL_OR_DOMAIN_RE =
+  /(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|cn|net|org|io|top|xyz|cc|tv|me|gg|app|dev|site|shop|vip|info|biz|co|uk|jp|ru|de)\b)/i;
+const LONG_DIGIT_RUN_RE = /\d{7,}/;
+const CONTACT_HANDLE_RE = /@|\b(?:vx|wechat|wx|qq|tg|telegram)\s*[:：]?\s*[a-z0-9_-]{4,}/i;
 
 const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
   {
@@ -176,6 +198,53 @@ function b64urlDecode(text: string): Uint8Array {
 
 function normalizeCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+function validateDisplayName(
+  raw: unknown,
+  blockedTermsCsv?: string,
+): { ok: true; value: string } | { ok: false; code: string; error: string } {
+  if (typeof raw !== "string") {
+    return { ok: false, code: "invalid_name", error: "Display name is required." };
+  }
+  const cleaned = raw.replace(CONTROL_OR_INVISIBLE_RE, "").replace(/\s+/g, " ").trim();
+  const charCount = Array.from(cleaned).length;
+  if (charCount < 1 || charCount > MAX_DISPLAY_NAME_CHARS) {
+    return {
+      ok: false,
+      code: "invalid_name_length",
+      error: `Display name must be between 1 and ${MAX_DISPLAY_NAME_CHARS} characters.`,
+    };
+  }
+  if (URL_OR_DOMAIN_RE.test(cleaned)) {
+    return {
+      ok: false,
+      code: "name_contains_url",
+      error: "Display name cannot contain URLs or domain names.",
+    };
+  }
+  if (LONG_DIGIT_RUN_RE.test(cleaned) || CONTACT_HANDLE_RE.test(cleaned)) {
+    return {
+      ok: false,
+      code: "name_contains_contact",
+      error: "Display name cannot contain contact handles or long numeric IDs.",
+    };
+  }
+  if (blockedTermsCsv) {
+    const folded = cleaned.toLowerCase().replace(/\s+/g, "");
+    const terms = blockedTermsCsv
+      .split(",")
+      .map((item) => item.trim().toLowerCase().replace(/\s+/g, ""))
+      .filter(Boolean);
+    if (terms.some((term) => folded.includes(term))) {
+      return {
+        ok: false,
+        code: "name_not_allowed",
+        error: "Display name contains unsupported wording. Please choose another name.",
+      };
+    }
+  }
+  return { ok: true, value: cleaned };
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -307,7 +376,61 @@ function generateReadableCode(): string {
   return `DF-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
 }
 
-async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response> {
+async function notifyPrivateReviewIssue(
+  env: HonorsEnv,
+  info: {
+    holderId: string;
+    displayName: string;
+    badges: string[];
+    batch: string;
+    isUpdate: boolean;
+  },
+): Promise<void> {
+  const repo = (env.GITHUB_REVIEW_REPO || "").trim();
+  const token = (env.GITHUB_REVIEW_TOKEN || "").trim();
+  if (!repo || !token) return;
+
+  const title = `[待审] ${info.holderId} · ${info.displayName}`;
+  const body = [
+    "### 荣誉墙署名待审核",
+    "",
+    `- **holder_id**: \`${info.holderId}\``,
+    `- **display_name**: ${info.displayName}`,
+    `- **badges**: \`${info.badges.join(", ")}\``,
+    `- **batch**: \`${info.batch}\``,
+    `- **type**: ${info.isUpdate ? "合并/更新铭牌" : "首次兑换"}`,
+    "",
+    "---",
+    "- 给本 Issue 打上 **`approved`** 标签 → 自动审核通过并公开上墙，随后自动关闭 Issue。",
+    "- 给本 Issue 打上 **`rejected`** 标签或直接关闭 → 驳回，不会展示在公开荣誉墙。",
+  ].join("\n");
+
+  try {
+    await fetch(`https://api.github.com/repos/${repo}/issues`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "diceframe-honors-worker",
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: JSON.stringify({
+        title,
+        body,
+        labels: ["pending"],
+      }),
+    });
+  } catch {
+    // Non-fatal: D1 still retains wall_status = 'pending' for manual review
+  }
+}
+
+async function handleRedeem(
+  request: Request,
+  env: HonorsEnv,
+  ctx?: ExecutionContextLike,
+): Promise<Response> {
   if (!env.HONORS_DB || !env.BADGE_PRIVATE_KEY) {
     return jsonResponse({ ok: false, error: "Honors issuer is not configured." }, 503);
   }
@@ -326,13 +449,11 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
     return jsonResponse({ ok: false, code: "invalid_code", error: "Invalid redemption code." }, 400);
   }
 
-  const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
-  if (!displayName || displayName.length > 64) {
-    return jsonResponse(
-      { ok: false, code: "invalid_name", error: "Display name must be 1 to 64 characters." },
-      400,
-    );
+  const nameCheck = validateDisplayName(body.display_name, env.HONORS_BLOCKED_TERMS);
+  if (!nameCheck.ok) {
+    return jsonResponse({ ok: false, code: nameCheck.code, error: nameCheck.error }, 400);
   }
+  const displayName = nameCheck.value;
 
   const isPublic = body.is_public === false ? 0 : 1;
   const existingToken = typeof body.existing_token === "string" ? body.existing_token.trim() : "";
@@ -372,7 +493,7 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
       );
     }
     const candidate = await env.HONORS_DB.prepare(
-      "SELECT seq, holder_id, display_name, badges_json, is_public, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ? AND revoked = 0",
+      "SELECT seq, holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ? AND revoked = 0",
     )
       .bind(existingHolderId)
       .first<HolderRow>();
@@ -404,12 +525,22 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
   let finalHolderId: string;
   let finalBadges: string[];
   let finalIssuedAt: number;
+  let wallStatus: "pending" | "approved" | "private";
+  let shouldNotifyReview = false;
 
   if (holderRow) {
     finalHolderId = holderRow.holder_id;
     const prevBadges = JSON.parse(holderRow.badges_json) as string[];
     finalBadges = dedupeBadges([prevBadges, newBadges]);
     finalIssuedAt = holderRow.issued_at;
+
+    // Keep already-approved status only if display name is unchanged and still public.
+    const unchangedApproved =
+      isPublic === 1 &&
+      holderRow.wall_status === "approved" &&
+      holderRow.display_name === displayName;
+    wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
+    shouldNotifyReview = wallStatus === "pending";
 
     const claimResult = await env.HONORS_DB.prepare(
       "UPDATE redemption_codes SET status = 'claimed', holder_id = ?, claimed_at = ? WHERE code_hash = ? AND status = 'unused'",
@@ -422,19 +553,21 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
     }
 
     await env.HONORS_DB.prepare(
-      "UPDATE badge_holders SET display_name = ?, badges_json = ?, is_public = ?, updated_at = ? WHERE holder_id = ?",
+      "UPDATE badge_holders SET display_name = ?, badges_json = ?, is_public = ?, wall_status = ?, updated_at = ? WHERE holder_id = ?",
     )
-      .bind(displayName, JSON.stringify(finalBadges), isPublic, now, finalHolderId)
+      .bind(displayName, JSON.stringify(finalBadges), isPublic, wallStatus, now, finalHolderId)
       .run();
   } else {
     finalBadges = dedupeBadges([newBadges]);
     finalIssuedAt = now;
+    wallStatus = isPublic === 1 ? "pending" : "private";
+    shouldNotifyReview = wallStatus === "pending";
 
     const tempId = `TMP-${crypto.randomUUID().slice(0, 12)}`;
     const insertRes = await env.HONORS_DB.prepare(
-      "INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, revoked, issued_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
+      "INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
     )
-      .bind(tempId, displayName, JSON.stringify(finalBadges), isPublic, finalIssuedAt, now)
+      .bind(tempId, displayName, JSON.stringify(finalBadges), isPublic, wallStatus, finalIssuedAt, now)
       .run();
 
     const seq = Number(insertRes.meta.last_row_id || 1);
@@ -461,6 +594,21 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
     env.BADGE_PRIVATE_KEY,
   );
 
+  if (shouldNotifyReview) {
+    const notifyPromise = notifyPrivateReviewIssue(env, {
+      holderId: finalHolderId,
+      displayName,
+      badges: finalBadges,
+      batch: codeRow.batch || "default",
+      isUpdate: Boolean(holderRow),
+    });
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(notifyPromise);
+    } else {
+      await notifyPromise;
+    }
+  }
+
   return jsonResponse({
     ok: true,
     token,
@@ -469,6 +617,7 @@ async function handleRedeem(request: Request, env: HonorsEnv): Promise<Response>
       name: displayName,
       badges: finalBadges,
       is_public: Boolean(isPublic),
+      wall_status: wallStatus,
       iat: finalIssuedAt,
     },
   });
@@ -505,7 +654,7 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
   }
 
   const holder = await env.HONORS_DB.prepare(
-    "SELECT holder_id, display_name, badges_json, is_public, revoked, issued_at FROM badge_holders WHERE holder_id = ?",
+    "SELECT holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at FROM badge_holders WHERE holder_id = ?",
   )
     .bind(codeRow.holder_id)
     .first<HolderRow>();
@@ -528,6 +677,7 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
       name: holder.display_name,
       badges,
       is_public: Boolean(holder.is_public),
+      wall_status: holder.wall_status || "pending",
       iat: holder.issued_at,
     },
   });
@@ -535,10 +685,10 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
 
 async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Response> {
   const url = new URL(request.url);
-  const page = Math.max(1, Math.min(500, Number(url.searchParams.get("page") || "1") || 1));
-  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || "60") || 60));
+  const page = Math.max(1, Math.min(200, Number(url.searchParams.get("page") || "1") || 1));
+  const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") || "120") || 120));
   const badgeFilter = (url.searchParams.get("badge") || "").trim().slice(0, 48);
-  const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 64);
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, MAX_DISPLAY_NAME_CHARS);
 
   const catalog = await loadCatalog(env);
   if (!env.HONORS_DB) {
@@ -552,8 +702,8 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
   const modeById = new Map(catalog.map((b) => [b.id, b.wall_mode]));
   const [holdersRes, revokedRes] = await Promise.all([
     env.HONORS_DB.prepare(
-      "SELECT holder_id, display_name, badges_json, is_public FROM badge_holders WHERE revoked = 0 ORDER BY seq DESC",
-    ).all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json" | "is_public">>(),
+      "SELECT holder_id, display_name, badges_json, is_public, wall_status FROM badge_holders WHERE revoked = 0 ORDER BY seq DESC",
+    ).all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json" | "is_public" | "wall_status">>(),
     env.HONORS_DB.prepare("SELECT holder_id FROM badge_holders WHERE revoked = 1").all<
       Pick<HolderRow, "holder_id">
     >(),
@@ -576,7 +726,9 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
       }
     }
 
-    if (!row.is_public) continue;
+    // Only approved public entries appear on the community wall.
+    if (!row.is_public || row.wall_status !== "approved") continue;
+
     const publicBadges = badges.filter((bid) => modeById.get(bid) !== "counter");
     if (!publicBadges.length) continue;
     if (badgeFilter && !publicBadges.includes(badgeFilter)) continue;
@@ -595,10 +747,15 @@ async function handleHonorsWall(request: Request, env: HonorsEnv): Promise<Respo
   const items = listed.slice(start, start + limit);
   const revoked = (revokedRes.results || []).map((r) => r.holder_id);
 
+  // Cache standard unfiltered / badge-filtered pages aggressively at Cloudflare edge.
+  const cacheHeader = q
+    ? "public, max-age=30"
+    : "public, max-age=120, s-maxage=1800";
+
   return jsonResponse(
     { ok: true, page, limit, total, items, counters, catalog, revoked },
     200,
-    { "Cache-Control": "public, max-age=120, s-maxage=1800" },
+    { "Cache-Control": cacheHeader },
   );
 }
 
@@ -646,7 +803,11 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
   return jsonResponse({ ok: true, batch, badges, count: codes.length, codes });
 }
 
-export async function handleHonorsApi(request: Request, env: HonorsEnv): Promise<Response> {
+export async function handleHonorsApi(
+  request: Request,
+  env: HonorsEnv,
+  ctx?: ExecutionContextLike,
+): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/^\/badge(?=\/|$)/, "") || "/";
 
@@ -657,7 +818,7 @@ export async function handleHonorsApi(request: Request, env: HonorsEnv): Promise
     return handleHonorsWall(request, env);
   }
   if (request.method === "POST" && pathname === "/api/redeem") {
-    return handleRedeem(request, env);
+    return handleRedeem(request, env, ctx);
   }
   if (request.method === "POST" && pathname === "/api/recover") {
     return handleRecover(request, env);

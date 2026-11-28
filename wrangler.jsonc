@@ -24,6 +24,9 @@
       "zone_name": "diceframe.com"
     }
   ],
+  "vars": {
+    "GITHUB_REVIEW_REPO": "diceframe/honors-ops"
+  },
   "d1_databases": [
     {
       "binding": "HONORS_DB",
