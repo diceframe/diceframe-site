@@ -72,6 +72,7 @@ interface CodeRow {
 
 interface BadgeCatalogEntry {
   id: string;
+  category?: string;
   shape: string;
   wall_mode: "listed" | "counter";
   theme: string;
@@ -79,6 +80,7 @@ interface BadgeCatalogEntry {
   name: Record<string, string>;
   subtitle?: Record<string, string>;
   description?: Record<string, string>;
+  obtain_hint?: Record<string, string>;
   image_url?: string;
   mask_url?: string;
 }
@@ -99,6 +101,7 @@ const CONTACT_HANDLE_RE = /@|\b(?:vx|wechat|wx|qq|tg|telegram)\s*[:：]?\s*[a-z0
 const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
   {
     id: "pioneer",
+    category: "milestone",
     shape: "shield",
     wall_mode: "listed",
     theme: "starlight",
@@ -109,9 +112,14 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       "zh-CN": "授予早期参与公测、反馈关键体验并陪伴 DiceFrame 启航的限量冒险者。",
       en: "Awarded to early adventurers who tested milestones and helped launch DiceFrame.",
     },
+    obtain_hint: {
+      "zh-CN": "参与早期公测、大版本启航活动或官方限量纪念抽奖获得。",
+      en: "Earned via early testing, major launch events, or limited giveaways.",
+    },
   },
   {
     id: "lantern_keeper",
+    category: "tribute",
     shape: "diamond",
     wall_mode: "listed",
     theme: "lantern",
@@ -122,9 +130,14 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       "zh-CN": "呼应官方入门模组「灯火港湾」，授予长期守护与特别支持社区的灯塔。",
       en: "Inspired by Lantern Harbor, honoring those who keep the community lantern lit.",
     },
+    obtain_hint: {
+      "zh-CN": "长期陪伴、特别支持项目发展或参与官方特别致谢活动获得。",
+      en: "Awarded for sustained support and special community appreciation.",
+    },
   },
   {
     id: "world_weaver",
+    category: "creation",
     shape: "coin",
     wall_mode: "listed",
     theme: "celestial",
@@ -135,9 +148,14 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       "zh-CN": "授予模组与世界观创作活动获奖者，以及优质世界书与设定集作者。",
       en: "Awarded to adventure contest winners and creators of memorable worlds and lorebooks.",
     },
+    obtain_hint: {
+      "zh-CN": "参与模组/世界观创作征集活动，或分享优质开源世界书与设定集获得。",
+      en: "Earned by winning world/adventure contests or publishing featured lorebooks.",
+    },
   },
   {
     id: "chronicler",
+    category: "creation",
     shape: "wax-seal",
     wall_mode: "listed",
     theme: "crimson",
@@ -148,9 +166,14 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       "zh-CN": "授予分享精彩跑团战报、创意二创与深度攻略的社区记录者。",
       en: "Awarded to storytellers sharing campaign chronicles, guides, and creative works.",
     },
+    obtain_hint: {
+      "zh-CN": "在社区分享精彩跑团战报、深度教程或精选二创作品获得。",
+      en: "Earned by sharing featured campaign chronicles, guides, or fan creations.",
+    },
   },
   {
     id: "arcane_forger",
+    category: "community",
     shape: "hexagon",
     wall_mode: "listed",
     theme: "jade",
@@ -161,9 +184,14 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
       "zh-CN": "授予为 DiceFrame 贡献代码、多语言翻译、社区插件或关键缺陷定位的共建者。",
       en: "Awarded to contributors of code, translations, plugins, and critical bug reports.",
     },
+    obtain_hint: {
+      "zh-CN": "向仓库贡献代码 PR、维护多语言翻译、开发社区插件或定位关键缺陷获得。",
+      en: "Earned through merged PRs, translations, community plugins, or critical bug reports.",
+    },
   },
   {
     id: "voyage_mark",
+    category: "milestone",
     shape: "compass",
     wall_mode: "counter",
     theme: "bronze",
@@ -173,6 +201,10 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
     description: {
       "zh-CN": "全服活动纪念印记：个人点亮专属编号并收藏于陈列柜，社区荣誉墙汇总展示点亮总人数。",
       en: "Community-wide milestone mark with a personal serial number; counted in aggregate on the wall.",
+    },
+    obtain_hint: {
+      "zh-CN": "参与官方大版本发布或全服庆典纪念活动即可领取。",
+      en: "Claimable during major release celebrations and community milestone events.",
     },
   },
 ];

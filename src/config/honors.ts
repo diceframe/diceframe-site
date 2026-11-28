@@ -14,6 +14,7 @@ export function honorsPath(language: SiteLanguage): string {
 
 export interface SiteBadgeDefinition {
   id: string;
+  category?: string;
   shape: string;
   wall_mode: "listed" | "counter";
   theme: string;
@@ -21,6 +22,18 @@ export interface SiteBadgeDefinition {
   name: Record<string, string>;
   subtitle?: Record<string, string>;
   description?: Record<string, string>;
+  obtain_hint?: Record<string, string>;
+}
+
+export function pickBadgeField(
+  map: Record<string, string> | undefined,
+  language: SiteLanguage,
+  fallback = "",
+): string {
+  if (!map) return fallback;
+  return language === "en"
+    ? map.en || map["zh-CN"] || fallback
+    : map["zh-CN"] || map.en || fallback;
 }
 
 export function badgeLabel(
@@ -29,7 +42,5 @@ export function badgeLabel(
   fallbackId: string,
 ): string {
   if (!badge) return fallbackId;
-  return language === "en"
-    ? badge.name.en || badge.name["zh-CN"] || fallbackId
-    : badge.name["zh-CN"] || badge.name.en || fallbackId;
+  return pickBadgeField(badge.name, language, fallbackId);
 }
