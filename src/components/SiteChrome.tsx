@@ -23,6 +23,7 @@ const chromeCopy = {
     legal: "信息",
     core: "核心能力",
     about: "关于项目",
+    honors: "荣誉殿堂",
     contact: "联系我们",
     privacy: "隐私政策",
     terms: "服务条款",
@@ -43,6 +44,7 @@ const chromeCopy = {
     legal: "Legal",
     core: "Core features",
     about: "About",
+    honors: "Honors Wall",
     contact: "Contact",
     privacy: "Privacy Policy",
     terms: "Terms",
@@ -177,6 +179,7 @@ export function SiteFooter({ language = "zh" }: { language?: SiteLanguage }) {
           <div>
             <strong>{copy.community}</strong>
             <a href={infoPath(language, "about")}>{copy.about}</a>
+            <a href={language === "en" ? "/en/honors" : "/honors"}>{copy.honors}</a>
             <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
               GitHub
             </a>
