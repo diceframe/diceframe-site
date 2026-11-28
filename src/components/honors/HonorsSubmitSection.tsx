@@ -76,12 +76,12 @@ const COPY = {
     ],
     urlLabel: "作品或贡献链接",
     urlPlaceholder: "https://github.com/... 或 B站 / 小红书 / 帖文链接",
-    contactLabel: "接收兑换码的方式（仅维护者可见，绝不公开）",
-    contactPlaceholder: "例如：邮箱 xxx@example.com、QQ 号或 GitHub / B站 ID",
+    contactLabel: "接收兑换码的邮箱（仅维护者可见，绝不公开）",
+    contactPlaceholder: "例如：you@example.com",
     noteLabel: "简短说明（可选）",
-    notePlaceholder: "简单介绍你的作品亮点，或注明希望联系的方式…",
+    notePlaceholder: "简单介绍你的作品亮点…",
     privacyNote:
-      "隐私承诺：联系方式仅写入维护者私有审核队列，绝不公开展示，也不做任何商业推送。",
+      "隐私承诺：邮箱仅写入维护者私有审核队列，用于发送兑换码，绝不公开展示，也不做任何商业推送。",
     verifyLoading: "正在加载人机安全验证…",
     verifyFailed: "人机验证加载失败，请刷新页面或检查网络后重试。",
     needVerify: "请先完成上方人机安全验证。",
@@ -92,6 +92,7 @@ const COPY = {
       "你的申请已进入维护者私有审核队列。审核通过后，我们会通过你留下的联系方式私发专属兑换码，无需重复提交。",
     submitAnother: "继续提交另一份作品",
     errorMap: {
+      invalid_contact: "请填写有效的电子邮箱地址。",
       turnstile_failed: "人机验证未通过或已过期，请重新勾选验证后再试。",
       rate_limited: "你今天的提交次数已达上限（24 小时内最多 3 次），请明天再试。",
       duplicate_submission: "该链接近期已提交过，正在等待审核，无需重复提交。",
@@ -115,12 +116,12 @@ const COPY = {
     ],
     urlLabel: "Work or Contribution Link",
     urlPlaceholder: "https://github.com/... or public post / video URL",
-    contactLabel: "Where to send your code (private, maintainers only)",
-    contactPlaceholder: "e.g. email you@example.com, GitHub handle, or Discord/QQ",
+    contactLabel: "Email to receive your code (private, maintainers only)",
+    contactPlaceholder: "you@example.com",
     noteLabel: "Short Note (optional)",
-    notePlaceholder: "Briefly describe your work or preferred contact method...",
+    notePlaceholder: "Briefly describe your work...",
     privacyNote:
-      "Privacy: Your contact details go strictly into our private maintainer review queue and are never published.",
+      "Privacy: Your email goes strictly into our private maintainer review queue to send your code and is never published.",
     verifyLoading: "Loading human verification...",
     verifyFailed: "Could not load verification widget. Please refresh and try again.",
     needVerify: "Please complete the human verification check first.",
@@ -131,6 +132,7 @@ const COPY = {
       "Your submission is now in our private review queue. Once approved, we will send your redemption code privately via the contact you provided.",
     submitAnother: "Submit Another Work",
     errorMap: {
+      invalid_contact: "Please enter a valid email address.",
       turnstile_failed: "Human verification failed or expired. Please verify again.",
       rate_limited: "Daily submission limit reached (max 3 per 24h). Please try again tomorrow.",
       duplicate_submission: "This link was already submitted recently and is awaiting review.",
@@ -353,7 +355,7 @@ export function HonorsSubmitSection({
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-[#1c3442]">{t.contactLabel}</span>
                 <input
-                  type="text"
+                  type="email"
                   required
                   maxLength={120}
                   value={contact}
