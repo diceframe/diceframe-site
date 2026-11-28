@@ -4,9 +4,18 @@
 
 ## 已有 Cloudflare 资源
 - **D1 数据库**：`diceframe-honors`（绑定名 `HONORS_DB`）
-- **加密环境变量**：`BADGE_PRIVATE_KEY`（已写入 `diceframe-official` Worker Secret）
+- **加密环境变量（Worker Secrets）**：
+  - `BADGE_PRIVATE_KEY`（Ed25519 签发私钥，永不过期）
+  - `TURNSTILE_SECRET`（`/honors#submit` 作品投稿人机验证密钥，永不过期）
+  - `GITHUB_REVIEW_TOKEN`（Fine-grained PAT，用于向私有审核仓 `diceframe/honors-ops` 创建 `[待审]` 与 `[投稿]` Issue；到期续期流程见私有仓 `README.md`）
 
-## 日常发放一次性兑换码（不触发任何重新部署）
+## 日常审核、发码与 Token 续期（推荐）
+日常请直接在私有运维仓 **`diceframe/honors-ops`** 操作（详细步骤见该仓库 `README.md`）：
+- **审核荣誉墙署名**：在 `[待审]` Issue 评论区直接回复 `通过` / `驳回`，或贴 `approved` / `rejected` 标签；
+- **一键发码**：运行 `Actions → Generate Redemption Codes`（支持个人一次性码与活动限时通用码）；
+- **查看 / 补审待审铭牌**：运行 `Actions → Review Honors Submission`（`list_pending` / `approve` / `reject`）。
+
+## 本地脚本兜底发码（可选）
 
 ```bash
 node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch launch_v3
