@@ -1,7 +1,43 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { HONORS_API_BASE, honorsPath, redeemPath } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
+
+const SAVED_PLAQUE_KEY = "diceframe:honors:savedPlaque";
+
+interface SavedPlaque {
+  token: string;
+  id: string;
+  name: string;
+}
+
+function readSavedPlaque(): SavedPlaque | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(SAVED_PLAQUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedPlaque>;
+    if (typeof parsed.token === "string" && parsed.token.startsWith("DFB1.") && parsed.id && parsed.name) {
+      return { token: parsed.token, id: String(parsed.id), name: String(parsed.name) };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function writeSavedPlaque(plaque: SavedPlaque | null): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    if (!plaque) {
+      window.localStorage.removeItem(SAVED_PLAQUE_KEY);
+      return;
+    }
+    window.localStorage.setItem(SAVED_PLAQUE_KEY, JSON.stringify(plaque));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface RedeemResult {
   token: string;
@@ -31,6 +67,9 @@ const copy = {
     pendingNotice: "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，合并到同一张铭牌",
     mergePlaceholder: "可选：粘贴你之前的勋章领取码",
+    savedBanner: (name: string, id: string) =>
+      `已自动识别本机保存的铭牌「${name} (${id})」，新兑换的勋章将自动合并到同一块铭牌中。`,
+    switchNewPlaque: "改用新铭牌",
     submitRedeem: "兑换并生成领取码",
     submitRecover: "找回领取码",
     working: "正在处理…",
@@ -70,6 +109,9 @@ const copy = {
     pendingNotice: "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "Merge into my existing plaque",
     mergePlaceholder: "Optional: paste your previous badge code",
+    savedBanner: (name: string, id: string) =>
+      `Recognized your saved plaque "${name} (${id})" on this browser — new badges will merge into it automatically.`,
+    switchNewPlaque: "Create new plaque instead",
     submitRedeem: "Redeem & Get Badge Code",
     submitRecover: "Recover Badge Code",
     working: "Processing...",
@@ -106,10 +148,21 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [isPublic, setIsPublic] = useState(true);
   const [showMerge, setShowMerge] = useState(false);
   const [existingToken, setExistingToken] = useState("");
+  const [savedPlaque, setSavedPlaque] = useState<SavedPlaque | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const saved = readSavedPlaque();
+    if (saved) {
+      setSavedPlaque(saved);
+      setExistingToken(saved.token);
+      setShowMerge(true);
+      setDisplayName((prev) => prev || saved.name);
+    }
+  }, []);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -157,6 +210,15 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         return;
       }
       setResult({ token: data.token, holder: data.holder });
+      const nextSaved: SavedPlaque = {
+        token: data.token,
+        id: data.holder.id,
+        name: data.holder.name,
+      };
+      writeSavedPlaque(nextSaved);
+      setSavedPlaque(nextSaved);
+      setExistingToken(data.token);
+      setShowMerge(true);
     } catch {
       setError(t.errNetwork);
     } finally {
@@ -245,6 +307,23 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
 
               {mode === "redeem" && (
                 <>
+                  {savedPlaque && showMerge && existingToken === savedPlaque.token && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(215,179,91,0.45)] bg-[rgba(215,179,91,0.12)] px-3.5 py-2.5 text-xs text-[var(--gold-bright)]">
+                      <span>{t.savedBanner(savedPlaque.name, savedPlaque.id)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMerge(false);
+                          setExistingToken("");
+                          setDisplayName("");
+                        }}
+                        className="shrink-0 cursor-pointer rounded border border-[rgba(215,179,91,0.5)] px-2 py-0.5 text-[11px] hover:bg-[rgba(215,179,91,0.2)]"
+                      >
+                        {t.switchNewPlaque}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <label className="block text-sm font-medium text-[var(--paper-pale)]">
                       {t.nameLabel}

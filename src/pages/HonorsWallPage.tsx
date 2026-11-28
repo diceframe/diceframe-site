@@ -53,6 +53,11 @@ const copy = {
     modeListed: "荣誉墙展示",
     prevPage: "上一页",
     nextPage: "下一页",
+    sortNewest: "最新点亮",
+    sortMost: "收藏最多",
+    moreBadges: (n: number) => `+${n} 枚`,
+    holderModalTitle: (count: number) => `共收藏 ${count} 枚公开勋章`,
+    closeModal: "关闭",
     categories: {
       milestone: "启航与活动",
       creation: "创作与战报",
@@ -82,6 +87,11 @@ const copy = {
     modeListed: "Honors Wall",
     prevPage: "Previous",
     nextPage: "Next",
+    sortNewest: "Newest",
+    sortMost: "Most Badges",
+    moreBadges: (n: number) => `+${n}`,
+    holderModalTitle: (count: number) => `${count} public badges collected`,
+    closeModal: "Close",
     categories: {
       milestone: "Milestones & Events",
       creation: "Creations & Stories",
@@ -123,9 +133,23 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
     () => typeof window !== "undefined" && window.location.hash === "#submit",
   );
   const [queryInput, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [sortMode, setSortMode] = useState<"newest" | "most">("newest");
+  const [selectedHolder, setSelectedHolder] = useState<WallHolder | null>(null);
   const [page, setPage] = useState(1);
 
-  const requestKey = `${page}:${badgeFilter}`;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = queryInput.trim();
+      setDebouncedQuery((prev) => {
+        if (prev !== next) setPage(1);
+        return next;
+      });
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [queryInput]);
+
+  const requestKey = `${page}:${badgeFilter}:${sortMode}:${debouncedQuery}`;
   const [wallState, setWallState] = useState<{
     key: string;
     data: WallApiResponse | null;
@@ -134,8 +158,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ page: String(page), limit: "120" });
+    const params = new URLSearchParams({ page: String(page), limit: "120", sort: sortMode });
     if (badgeFilter) params.set("badge", badgeFilter);
+    if (debouncedQuery) params.set("q", debouncedQuery);
 
     fetch(`${HONORS_API_BASE}/api/honors?${params.toString()}`)
       .then(async (res) => {
@@ -152,7 +177,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
     return () => {
       active = false;
     };
-  }, [page, badgeFilter, requestKey]);
+  }, [page, badgeFilter, sortMode, debouncedQuery, requestKey]);
 
   const loading = wallState.key !== requestKey;
   const unavailable = wallState.key === requestKey && wallState.unavailable;
@@ -414,13 +439,45 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   </select>
                 )}
 
-                <input
-                  type="search"
-                  value={queryInput}
-                  onChange={(e) => setQueryInput(e.target.value)}
-                  placeholder={t.searchPlaceholder}
-                  className="w-52 rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 text-xs text-[#0f1f2e] placeholder:text-[#667d88] outline-none focus:border-[#8e7134]"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-[#bdd1d4] bg-white p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSortMode("newest");
+                        setPage(1);
+                      }}
+                      className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                        sortMode === "newest"
+                          ? "bg-[#0f2438] text-[#f7de9c]"
+                          : "text-[#354c58] hover:text-[#0b1826]"
+                      }`}
+                    >
+                      {t.sortNewest}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSortMode("most");
+                        setPage(1);
+                      }}
+                      className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                        sortMode === "most"
+                          ? "bg-[#0f2438] text-[#f7de9c]"
+                          : "text-[#354c58] hover:text-[#0b1826]"
+                      }`}
+                    >
+                      {t.sortMost}
+                    </button>
+                  </div>
+                  <input
+                    type="search"
+                    value={queryInput}
+                    onChange={(e) => setQueryInput(e.target.value)}
+                    placeholder={t.searchPlaceholder}
+                    className="w-52 rounded-lg border border-[#bdd1d4] bg-white px-3 py-1.5 text-xs text-[#0f1f2e] placeholder:text-[#667d88] outline-none focus:border-[#8e7134]"
+                  />
+                </div>
               </div>
             </div>
 
@@ -472,32 +529,43 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {visibleItems.map((holder) => (
-                  <article
-                    key={holder.id}
-                    className="rounded-xl border border-[#cde0e2] bg-white p-4 shadow-xs transition hover:border-[#b0862b] hover:shadow-sm"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <strong className="truncate font-[var(--font-title)] text-base font-semibold text-[#0b1826]">
-                        {holder.name}
-                      </strong>
-                      <span className="shrink-0 font-mono text-xs text-[#546d79]">
-                        {holder.id}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {holder.badges.map((bid) => (
-                        <span
-                          key={bid}
-                          title={pickBadgeField(catalogMap.get(bid)?.description, language)}
-                          className="rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-medium text-[#7a5410]"
-                        >
-                          {badgeLabel(catalogMap.get(bid), language, bid)}
+                {visibleItems.map((holder) => {
+                  const visibleBadges = holder.badges.slice(0, 4);
+                  const hiddenCount = holder.badges.length - visibleBadges.length;
+                  return (
+                    <button
+                      key={holder.id}
+                      type="button"
+                      onClick={() => setSelectedHolder(holder)}
+                      className="cursor-pointer rounded-xl border border-[#cde0e2] bg-white p-4 text-left shadow-xs transition hover:border-[#b0862b] hover:shadow-sm"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <strong className="truncate font-[var(--font-title)] text-base font-semibold text-[#0b1826]">
+                          {holder.name}
+                        </strong>
+                        <span className="shrink-0 font-mono text-xs text-[#546d79]">
+                          {holder.id}
                         </span>
-                      ))}
-                    </div>
-                  </article>
-                ))}
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {visibleBadges.map((bid) => (
+                          <span
+                            key={bid}
+                            title={pickBadgeField(catalogMap.get(bid)?.description, language)}
+                            className="rounded-full border border-[#d6bc7c] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-medium text-[#7a5410]"
+                          >
+                            {badgeLabel(catalogMap.get(bid), language, bid)}
+                          </span>
+                        ))}
+                        {hiddenCount > 0 && (
+                          <span className="rounded-full border border-[#bdd1d4] bg-[#eef5f6] px-2 py-0.5 text-[11px] font-medium text-[#314a56]">
+                            {t.moreBadges(hiddenCount)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -534,6 +602,61 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
           />
         </section>
       </main>
+
+      {/* 持有人完整勋章陈列弹窗（支持未来单人收藏几十枚勋章） */}
+      {selectedHolder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedHolder(null)}
+        >
+          <div
+            className="max-h-[82vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#cde0e2] bg-white p-6 text-[#0f1f2e] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#e2eff1] pb-4">
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <h3 className="m-0 font-[var(--font-title)] text-xl font-semibold text-[#0b1826]">
+                    {selectedHolder.name}
+                  </h3>
+                  <span className="font-mono text-xs text-[#546d79]">{selectedHolder.id}</span>
+                </div>
+                <p className="mt-1 mb-0 text-xs text-[#465f6b]">
+                  {t.holderModalTitle(selectedHolder.badges.length)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedHolder(null)}
+                className="cursor-pointer rounded-lg border border-[#bdd1d4] px-3 py-1 text-xs font-medium text-[#1b3240] hover:border-[#8e7134]"
+              >
+                {t.closeModal}
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5">
+              {selectedHolder.badges.map((bid) => {
+                const badgeDef = catalogMap.get(bid);
+                const desc = pickBadgeField(badgeDef?.description, language);
+                return (
+                  <div
+                    key={bid}
+                    className="flex items-center gap-3 rounded-xl border border-[#dfecef] bg-[#f8fbfb] p-3"
+                  >
+                    {badgeDef && <MiniBadgeGlyph badge={badgeDef} />}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-[#0b1826]">
+                        {badgeLabel(badgeDef, language, bid)}
+                      </div>
+                      {desc && <p className="mt-0.5 mb-0 text-xs leading-relaxed text-[#3d5460]">{desc}</p>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       <SiteFooter language={language} />
     </div>
   );
