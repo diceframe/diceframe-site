@@ -304,9 +304,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 return (
                   <div
                     key={campaign.slug}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-5 py-4 text-[#edf5f7] shadow-md"
+                    className="flex flex-col gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-5 py-4 text-[#edf5f7] shadow-md sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                    <div className="flex min-w-0 items-center gap-3.5 sm:flex-1">
                       {badgeDef && <MiniBadgeGlyph badge={badgeDef} />}
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +326,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
                       <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
                         <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
                         <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
