@@ -7,7 +7,7 @@ export const Route = createFileRoute("/en/redeem")({
     const seo = pageSeo({
       title: "Redeem Commemorative Badges — DiceFrame",
       description:
-        "Redeem your one-time code to receive a signed offline honor credential for DiceFrame.",
+        "Redeem your code to receive your commemorative badges in DiceFrame.",
       path: "/en/redeem",
       language: "en",
       alternates: { zh: "/redeem", en: "/en/redeem" },

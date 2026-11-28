@@ -6,7 +6,7 @@ export const Route = createFileRoute("/redeem")({
   head: () => {
     const seo = pageSeo({
       title: "兑换纪念勋章 — DiceFrame",
-      description: "输入一次性兑换码，领取可在 DiceFrame 客户端离线点亮的纪念勋章凭证。",
+      description: "输入兑换码，领取可在 DiceFrame 客户端点亮的纪念勋章。",
       path: "/redeem",
       language: "zh",
       alternates: { zh: "/redeem", en: "/en/redeem" },
