@@ -83,6 +83,13 @@ const zh: Record<InfoPageId, InfoPageContent> = {
         points: ["QQ 群：1060613588（玩家与部署经验交流）"],
       },
       {
+        heading: "作品投稿与纪念勋章申请",
+        paragraphs: [
+          "无需加入 QQ 群。如果你分享了跑团战报、创作了世界书与模组，或贡献了代码与翻译，可直接在荣誉墙页面私密提交链接与联系方式。",
+        ],
+        links: [{ label: "前往投稿与申请", href: "/honors#submit" }],
+      },
+      {
         heading: "安全问题",
         paragraphs: [
           "如发现安全漏洞，请不要公开发帖，使用 GitHub 的私密安全公告（Security → Report a vulnerability）提交。",
@@ -246,6 +253,13 @@ const en: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "Community",
         points: ["QQ group: 1060613588 (players and deployment tips)"],
+      },
+      {
+        heading: "Submissions & Commemorative Badges",
+        paragraphs: [
+          "No group chat required. Share your campaign chronicles, adventures, lorebooks, or open-source contributions privately on our Honors page to request a badge.",
+        ],
+        links: [{ label: "Open Submission Form", href: "/en/honors#submit" }],
       },
       {
         heading: "Security issues",

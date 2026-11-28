@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
+import { HonorsSubmitSection } from "~/components/honors/HonorsSubmitSection";
 import {
   HONORS_API_BASE,
   badgeLabel,
@@ -34,6 +35,7 @@ const copy = {
     heading: "社区荣誉墙",
     lead: "致敬陪伴 DiceFrame 成长的活动获奖者、模组创作者与社区共建者。",
     redeemCta: "持有兑换码？前往兑换勋章 →",
+    submitCta: "作品投稿 / 申请勋章",
     codexTitle: "勋章图鉴与说明",
     codexSubtitle: "了解每枚纪念勋章的含义与获取方式；点击上墙勋章可直接筛选对应名录。",
     wallHeading: "荣誉名录",
@@ -62,6 +64,7 @@ const copy = {
     heading: "Community Honors Wall",
     lead: "Celebrating contest winners, adventure creators, and community contributors who help DiceFrame grow.",
     redeemCta: "Have a code? Redeem your badges →",
+    submitCta: "Submit Work / Apply",
     codexTitle: "Badge Guide",
     codexSubtitle: "Explore what each badge represents and how to earn it. Click a wall badge to filter recipients.",
     wallHeading: "Honored Members",
@@ -168,6 +171,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   const [badgeFilter, setBadgeFilter] = useState("");
   const [codexCategory, setCodexCategory] = useState("all");
   const [codexExpanded, setCodexExpanded] = useState(false);
+  const [submitOpen, setSubmitOpen] = useState(
+    () => typeof window !== "undefined" && window.location.hash === "#submit",
+  );
   const [queryInput, setQueryInput] = useState("");
   const [page, setPage] = useState(1);
 
@@ -265,12 +271,19 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
             </div>
             <h1>{t.heading}</h1>
             <p className="info-lead">{t.lead}</p>
-            <div className="mt-5">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <a
                 href={redeemPath(language)}
                 className="inline-flex items-center rounded-lg border border-[rgba(240,207,120,0.6)] bg-[rgba(215,179,91,0.18)] px-4 py-2 text-sm font-medium text-[#f7de9c] transition hover:bg-[rgba(215,179,91,0.28)]"
               >
                 {t.redeemCta}
+              </a>
+              <a
+                href="#submit"
+                onClick={() => setSubmitOpen(true)}
+                className="inline-flex items-center rounded-lg border border-[rgba(220,235,238,0.35)] bg-[rgba(255,255,255,0.08)] px-4 py-2 text-sm font-medium text-[#e7f1f3] transition hover:bg-[rgba(255,255,255,0.16)]"
+              >
+                {t.submitCta}
               </a>
             </div>
           </div>
@@ -565,6 +578,12 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
               </div>
             )}
           </div>
+          {/* 3. 作品投稿与勋章申请（Turnstile 防刷 → 私有审核仓库） */}
+          <HonorsSubmitSection
+            language={language}
+            open={submitOpen}
+            onToggle={() => setSubmitOpen((v) => !v)}
+          />
         </section>
       </main>
       <SiteFooter language={language} />

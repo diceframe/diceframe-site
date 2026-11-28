@@ -4,6 +4,10 @@ export const HONORS_API_BASE = (
   (import.meta.env.VITE_HONORS_API_BASE as string | undefined) ?? "/badge"
 ).replace(/\/+$/, "");
 
+export const TURNSTILE_SITEKEY =
+  (import.meta.env.VITE_TURNSTILE_SITEKEY as string | undefined) ||
+  "0x4AAAAAAGXNLJiIriaQsqnC";
+
 export function redeemPath(language: SiteLanguage): string {
   return language === "en" ? "/en/redeem" : "/redeem";
 }
