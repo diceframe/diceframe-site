@@ -22,13 +22,29 @@ export function honorsPath(language: SiteLanguage): string {
 
 export interface PublicCampaign {
   slug: string;
+  /** Single id, or comma-joined ids when one code awards several badges. */
   badge_id: string;
+  /** Normalized badge list; older API responses only carry `badge_id`. */
+  badge_ids?: string[];
   code: string;
   title_zh: string;
   title_en: string;
   summary_zh: string;
   summary_en: string;
   expires_at: number | null;
+}
+
+/** Every badge a campaign awards: the normalized list, or `badge_id` split on commas. */
+export function resolveCampaignBadgeIds(campaign: PublicCampaign): string[] {
+  const rawIds = Array.isArray(campaign.badge_ids)
+    ? campaign.badge_ids
+    : String(campaign.badge_id ?? "").split(",");
+  const ids: string[] = [];
+  for (const raw of rawIds) {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 export interface SiteBadgeDefinition {

@@ -1,55 +1,27 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import {
   HONORS_API_BASE,
   badgeLabel,
   honorsPath,
   redeemPath,
+  resolveCampaignBadgeIds,
   type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
+import {
+  dismissCampaign,
+  isCampaignClaimed,
+  readCampaignClaimState,
+  readSavedPlaque,
+  rememberClaimedCampaignCode,
+  writeSavedPlaque,
+  type SavedPlaque,
+} from "~/honors/campaignState";
 
-const SAVED_PLAQUE_KEY = "diceframe:honors:savedPlaque";
-
-interface SavedPlaque {
-  token: string;
-  id: string;
-  name: string;
-}
-
-function readSavedPlaque(): SavedPlaque | null {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(SAVED_PLAQUE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedPlaque>;
-    if (
-      typeof parsed.token === "string" &&
-      parsed.token.startsWith("DFB1.") &&
-      parsed.id &&
-      parsed.name
-    ) {
-      return { token: parsed.token, id: String(parsed.id), name: String(parsed.name) };
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return null;
-}
-
-function writeSavedPlaque(plaque: SavedPlaque | null): void {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return;
-    if (!plaque) {
-      window.localStorage.removeItem(SAVED_PLAQUE_KEY);
-      return;
-    }
-    window.localStorage.setItem(SAVED_PLAQUE_KEY, JSON.stringify(plaque));
-  } catch {
-    // Ignore storage errors
-  }
-}
+/** Campaign rows shown before the strip folds the rest away. */
+const CAMPAIGN_STRIP_LIMIT = 2;
 
 function formatEdition(n?: number): string {
   if (!n || n <= 0) return "";
@@ -93,6 +65,10 @@ const copy = {
     campaignHeading: "全服纪念活动开放中",
     campaignFillBtn: "一键填入兑换码",
     campaignFilledBtn: "已填入",
+    campaignLive: (n: number) => `${n} 个活动进行中`,
+    campaignExpand: (n: number) => `展开其余 ${n} 个活动`,
+    campaignCollapse: "收起活动列表",
+    campaignDismiss: "不再显示此活动",
     nameLabel: "刻在勋章上的署名",
     namePlaceholder: "输入你希望展示的昵称（1~20 字，请勿包含链接或联系方式）",
     publicLabel: "将我的署名展示在社区荣誉墙",
@@ -160,6 +136,10 @@ const copy = {
     campaignHeading: "Live Community Event",
     campaignFillBtn: "Use This Code",
     campaignFilledBtn: "Filled",
+    campaignLive: (n: number) => `${n} live events`,
+    campaignExpand: (n: number) => `Show ${n} more events`,
+    campaignCollapse: "Fold the event list",
+    campaignDismiss: "Don't show this event again",
     nameLabel: "Engraved display name",
     namePlaceholder: "Name to engrave on your plaque (1–20 chars, no links or contacts)",
     publicLabel: "Display my name on the community honors wall",
@@ -218,6 +198,53 @@ const copy = {
   },
 } as const;
 
+/** The code, a "fill it in" button and a quiet close, shared by every campaign row. */
+function CampaignActions({
+  campaign,
+  filled,
+  fillLabel,
+  filledLabel,
+  dismissLabel,
+  onFill,
+  onDismiss,
+}: {
+  campaign: PublicCampaign;
+  filled: boolean;
+  fillLabel: string;
+  filledLabel: string;
+  dismissLabel: string;
+  onFill: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="rounded-lg border border-[#2a465c] bg-[#07131f] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#f7dc92]">
+        {campaign.code}
+      </span>
+      <button
+        type="button"
+        onClick={onFill}
+        className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+          filled
+            ? "border border-[#3f7a6d] bg-[#13352f] text-[#9ee5d2]"
+            : "bg-[#e3be68] text-[#0b1826] hover:bg-[#efd085]"
+        }`}
+      >
+        {filled ? `✓ ${filledLabel}` : fillLabel}
+      </button>
+      <button
+        type="button"
+        aria-label={dismissLabel}
+        title={dismissLabel}
+        onClick={onDismiss}
+        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-base leading-none text-[#7f9fb0] transition hover:bg-white/10 hover:text-white"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 export function RedeemPage({ language }: { language: SiteLanguage }) {
   const t = copy[language];
   const otherLanguage: SiteLanguage = language === "en" ? "zh" : "en";
@@ -236,6 +263,23 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [copied, setCopied] = useState(false);
+  // Claims and dismissals live in localStorage, so a campaign's banner goes away on this device.
+  const [claimState, setClaimState] = useState(readCampaignClaimState);
+  const [campaignStripExpanded, setCampaignStripExpanded] = useState(false);
+
+  const visibleCampaigns = useMemo(
+    () =>
+      campaigns.filter(
+        (campaign) =>
+          !isCampaignClaimed(campaign, claimState) &&
+          !claimState.dismissedSlugs.has(campaign.slug),
+      ),
+    [campaigns, claimState],
+  );
+  const shownCampaigns = campaignStripExpanded
+    ? visibleCampaigns
+    : visibleCampaigns.slice(0, CAMPAIGN_STRIP_LIMIT);
+  const foldedCampaignCount = visibleCampaigns.length - shownCampaigns.length;
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -278,6 +322,27 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     const fb = FALLBACK_BADGE_NAMES[badgeId];
     if (fb) return language === "en" ? fb.en : fb.zh;
     return badgeId;
+  }
+
+  function campaignTitle(campaign: PublicCampaign): string {
+    return language === "en"
+      ? campaign.title_en || campaign.title_zh
+      : campaign.title_zh || campaign.title_en;
+  }
+
+  function campaignSummary(campaign: PublicCampaign): string {
+    return language === "en"
+      ? campaign.summary_en || campaign.summary_zh
+      : campaign.summary_zh || campaign.summary_en;
+  }
+
+  function isCodeFilled(campaign: PublicCampaign): boolean {
+    return code.trim().toUpperCase() === campaign.code.toUpperCase();
+  }
+
+  function fillCode(nextCode: string): void {
+    setCode(nextCode);
+    setError("");
   }
 
   async function onSubmit(event: FormEvent) {
@@ -330,9 +395,11 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         token: data.token,
         id: data.holder.id,
         name: data.holder.name,
+        badges: data.holder.badges,
       };
       writeSavedPlaque(nextSaved);
       setSavedPlaque(nextSaved);
+      setClaimState(rememberClaimedCampaignCode(cleanedCode));
       setExistingToken(data.token);
       setShowMerge(true);
     } catch {
@@ -402,60 +469,100 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               </button>
             </div>
 
-            {/* Live Public Campaign Strip (dynamically controlled from D1 honors_campaigns) */}
-            {mode === "redeem" && campaigns.length > 0 && (
-              <div className="space-y-2.5">
-                {campaigns.map((campaign) => {
-                  const title =
-                    language === "en"
-                      ? campaign.title_en || campaign.title_zh
-                      : campaign.title_zh || campaign.title_en;
-                  const summary =
-                    language === "en"
-                      ? campaign.summary_en || campaign.summary_zh
-                      : campaign.summary_zh || campaign.summary_en;
-                  const isFilled = code.trim().toUpperCase() === campaign.code.toUpperCase();
-                  return (
+            {/* Live Public Campaign Strip (dynamically controlled from D1 honors_campaigns):
+                one visible campaign keeps the compact card; several share a foldable list. */}
+            {mode === "redeem" && visibleCampaigns.length === 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
+                      {t.campaignHeading}
+                    </span>
+                    <span className="text-xs font-semibold text-[#fff7e2]">
+                      {campaignTitle(visibleCampaigns[0])}
+                    </span>
+                    {resolveCampaignBadgeIds(visibleCampaigns[0]).map((badgeId) => (
+                      <span
+                        key={badgeId}
+                        className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#9ec4d0]"
+                      >
+                        {resolveBadgeName(badgeId)}
+                      </span>
+                    ))}
+                  </div>
+                  {campaignSummary(visibleCampaigns[0]) && (
+                    <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">
+                      {campaignSummary(visibleCampaigns[0])}
+                    </p>
+                  )}
+                </div>
+                <CampaignActions
+                  campaign={visibleCampaigns[0]}
+                  filled={isCodeFilled(visibleCampaigns[0])}
+                  fillLabel={t.campaignFillBtn}
+                  filledLabel={t.campaignFilledBtn}
+                  dismissLabel={t.campaignDismiss}
+                  onFill={() => fillCode(visibleCampaigns[0].code)}
+                  onDismiss={() => setClaimState(dismissCampaign(visibleCampaigns[0].slug))}
+                />
+              </div>
+            )}
+            {mode === "redeem" && visibleCampaigns.length > 1 && (
+              <div className="rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
+                    {t.campaignHeading}
+                  </span>
+                  <span className="text-[11px] text-[#9ec4d0]">
+                    {t.campaignLive(visibleCampaigns.length)}
+                  </span>
+                </div>
+
+                <div className="mt-2.5 space-y-2">
+                  {shownCampaigns.map((campaign) => (
                     <div
                       key={campaign.slug}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1f3a50] bg-[#10233a] px-3 py-2.5"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
-                            {t.campaignHeading}
-                          </span>
-                          <span className="text-xs font-semibold text-[#fff7e2]">{title}</span>
-                          <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#9ec4d0]">
-                            {resolveBadgeName(campaign.badge_id)}
-                          </span>
-                        </div>
-                        {summary && (
-                          <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">{summary}</p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-lg border border-[#2a465c] bg-[#07131f] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#f7dc92]">
-                          {campaign.code}
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-[#fff7e2]">
+                          {campaignTitle(campaign)}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCode(campaign.code);
-                            setError("");
-                          }}
-                          className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                            isFilled
-                              ? "border border-[#3f7a6d] bg-[#13352f] text-[#9ee5d2]"
-                              : "bg-[#e3be68] text-[#0b1826] hover:bg-[#efd085]"
-                          }`}
-                        >
-                          {isFilled ? `✓ ${t.campaignFilledBtn}` : t.campaignFillBtn}
-                        </button>
+                        {resolveCampaignBadgeIds(campaign).map((badgeId) => (
+                          <span
+                            key={badgeId}
+                            className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#cfe3ea]"
+                          >
+                            {resolveBadgeName(badgeId)}
+                          </span>
+                        ))}
                       </div>
+                      <CampaignActions
+                        campaign={campaign}
+                        filled={isCodeFilled(campaign)}
+                        fillLabel={t.campaignFillBtn}
+                        filledLabel={t.campaignFilledBtn}
+                        dismissLabel={t.campaignDismiss}
+                        onFill={() => fillCode(campaign.code)}
+                        onDismiss={() => setClaimState(dismissCampaign(campaign.slug))}
+                      />
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+
+                {(foldedCampaignCount > 0 || campaignStripExpanded) && (
+                  <div className="mt-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setCampaignStripExpanded((v) => !v)}
+                      className="cursor-pointer rounded-lg px-3 py-1 text-[11px] font-medium text-[#9ec4d0] transition hover:bg-white/5 hover:text-white"
+                    >
+                      {campaignStripExpanded
+                        ? t.campaignCollapse
+                        : t.campaignExpand(foldedCampaignCount)}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
