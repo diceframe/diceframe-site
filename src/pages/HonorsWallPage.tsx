@@ -524,8 +524,8 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-                <div className="flex min-w-0 items-center gap-3.5 sm:flex-1">
+              <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-4">
+                <div className="flex min-w-0 items-center gap-3.5 lg:flex-1">
                   <CampaignGlyphStack badgeIds={activeCampaignBadgeIds} catalogMap={catalogMap} />
                   <div className="min-w-0 space-y-1">
                     <div className="font-[var(--font-title)] text-base font-semibold text-[#fff7e2]">
@@ -549,7 +549,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   </div>
                 </div>
 
-                <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2.5 lg:w-auto lg:justify-end">
                   <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
                     <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
                     <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
