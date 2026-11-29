@@ -8,6 +8,8 @@
  *   via the private organizer repository (`GITHUB_REVIEW_REPO`).
  */
 
+import { buildSiteBadgeSvg } from "../components/honors/badgeArtwork";
+
 export interface HonorsEnv {
   HONORS_DB?: D1DatabaseLike;
   /** PKCS#8 DER Ed25519 private key encoded as base64url (Cloudflare Secret). */
@@ -97,6 +99,20 @@ interface BadgeCatalogEntry {
 const TOKEN_PREFIX = "DFB1";
 const MAX_DISPLAY_NAME_CHARS = 20;
 const BADGE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+// Badges whose artwork ships inside the desktop client: the client renders these
+// locally (offline-friendly), so the API must not override them with an image URL.
+// Any badge NOT listed here gets a server-rendered `/badge/badges/<id>.svg`, which
+// the client already displays via <img>, so new badges need no client code change.
+const CLIENT_LOCAL_ARTWORK = new Set([
+  "pioneer",
+  "world_weaver",
+  "chronicler",
+  "arcane_forger",
+  "voyage_mark",
+  "core_dev",
+  "lantern_keeper",
+  "bug_hunter",
+]);
 const HOLDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -1025,9 +1041,14 @@ async function handleHonorsWall(
   }
 
   const catalog = await loadCatalog(env);
+  const catalogWithImages = catalog.map((item) =>
+    CLIENT_LOCAL_ARTWORK.has(item.id) || item.image_url
+      ? item
+      : { ...item, image_url: `${url.origin}/badge/badges/${item.id}.svg` },
+  );
   if (!env.HONORS_DB) {
     return jsonResponse(
-      { ok: true, page, limit, total: 0, items: [], counters: {}, campaigns: [], catalog, revoked: [] },
+      { ok: true, page, limit, total: 0, items: [], counters: {}, campaigns: [], catalog: catalogWithImages, revoked: [] },
       200,
       { "Cache-Control": "public, max-age=60" },
     );
@@ -1216,13 +1237,14 @@ async function handleHonorsWall(
     expires_at: c.expires_at ? Number(c.expires_at) : null,
   }));
 
-  // Cache standard unfiltered / badge-filtered pages at Cloudflare edge for 5 minutes.
+  // Keep the catalog/wall fresh: browsers always revalidate so a redeploy shows
+  // new badges on a normal refresh, while the edge still absorbs bursts.
   const cacheHeader = q
-    ? "public, max-age=30"
-    : "public, max-age=120, s-maxage=300";
+    ? "public, max-age=0, s-maxage=15"
+    : "public, max-age=0, s-maxage=60";
 
   const response = jsonResponse(
-    { ok: true, page, limit, total, items, counters, campaigns, catalog, revoked },
+    { ok: true, page, limit, total, items, counters, campaigns, catalog: catalogWithImages, revoked },
     200,
     { "Cache-Control": cacheHeader },
   );
@@ -1605,6 +1627,24 @@ async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Respo
   return jsonResponse({ ok: true }, 201);
 }
 
+async function handleBadgeImage(id: string, env: HonorsEnv): Promise<Response> {
+  if (!BADGE_ID_RE.test(id)) return new Response("Not found", { status: 404 });
+  const catalog = await loadCatalog(env);
+  const entry = catalog.find((item) => item.id === id);
+  if (!entry) return new Response("Not found", { status: 404 });
+  const svg = buildSiteBadgeSvg(
+    entry as Parameters<typeof buildSiteBadgeSvg>[0],
+    `img-${id}`,
+  );
+  return new Response(svg, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+}
+
 export async function handleHonorsApi(
   request: Request,
   env: HonorsEnv,
@@ -1612,6 +1652,11 @@ export async function handleHonorsApi(
 ): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/^\/badge(?=\/|$)/, "") || "/";
+
+  const badgeImage = /^\/badges\/([a-z0-9][a-z0-9_-]{0,47})\.svg$/.exec(pathname);
+  if (request.method === "GET" && badgeImage) {
+    return handleBadgeImage(badgeImage[1], env);
+  }
 
   if (request.method === "GET" && pathname === "/api/health") {
     return jsonResponse({ ok: true, service: "diceframe-honors" });
