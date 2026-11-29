@@ -24,3 +24,12 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 - 明文兑换码会保存在 `workers/honors/out/codes_*.txt`（已被 `.gitignore` 忽略，发给获奖者/渠道）；
 - 哈希 SQL 保存在 `workers/honors/out/insert_*.sql`（D1 仅存 SHA-256 哈希）：
   - 在 Cloudflare 网页后台打开 **D1 → `diceframe-honors` → 控制台** 粘贴执行，或在本地执行时加 `--apply` 自动导入。
+
+## D1 迁移（版本化）
+
+`schema.sql` 只描述新库的完整结构。线上库的结构变更一律放进 `workers/honors/migrations/`，按文件名顺序执行，并且**改了 `schema.sql` 就要同时新增一份迁移**（语句之间用 `--> statement-breakpoint` 分隔）。应用方式：
+
+```bash
+npx wrangler d1 migrations list HONORS_DB --remote     # 先看有哪些待执行
+npx wrangler d1 migrations apply HONORS_DB --remote    # 执行前先备份
+```

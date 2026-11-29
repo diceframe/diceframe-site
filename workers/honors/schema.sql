@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS badge_holders (
   badges_json TEXT NOT NULL,
   is_public INTEGER NOT NULL DEFAULT 1,
   wall_status TEXT NOT NULL DEFAULT 'pending',
+  flagged INTEGER NOT NULL DEFAULT 0,
   revoked INTEGER NOT NULL DEFAULT 0,
   issued_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
@@ -62,6 +63,25 @@ CREATE TABLE IF NOT EXISTS honors_campaigns (
   enabled INTEGER NOT NULL DEFAULT 1,
   expires_at INTEGER,
   updated_at INTEGER NOT NULL
+);
+
+-- Banned/suspect terms for display-name moderation. Kept PRIVATE (D1 only).
+-- `kind`: 'hard' = reject outright, 'soft' = accept but flag for manual review.
+CREATE TABLE IF NOT EXISTS honors_blocked_terms (
+  term TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'hard',
+  added_at INTEGER NOT NULL
+);
+
+-- One self-service claim per claimant (hashed IP), and used to enforce the
+-- global cap / window for the configured self-claim badge.
+CREATE TABLE IF NOT EXISTS honors_self_claims (
+  claimant_hash TEXT NOT NULL,
+  badge_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  -- One claim per claimant *per badge*: a second self-claim badge later must not
+  -- be blocked for everyone who already claimed the first one.
+  PRIMARY KEY (claimant_hash, badge_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked
