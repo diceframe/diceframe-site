@@ -181,6 +181,24 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
     },
   },
   {
+    id: "bug_hunter",
+    category: "community",
+    shape: "hexagon",
+    wall_mode: "listed",
+    theme: "verdigris",
+    craft: { "zh-CN": "冷翠青铜珐琅 × 复古锻铜", en: "Verdigris Enamel × Forged Bronze" },
+    name: { "zh-CN": "捉虫人", en: "Bug Hunter" },
+    subtitle: { "zh-CN": "问题反馈与缺陷排查", en: "Bug Reports & Issue Triage" },
+    description: {
+      "zh-CN": "授予细心发现并反馈有效 Bug、协助复现与定位问题，守护 DiceFrame 稳定运行的社区侦查者。",
+      en: "Awarded to keen-eyed reporters who uncover bugs, verify reproductions, and help keep DiceFrame rock-solid.",
+    },
+    obtain_hint: {
+      "zh-CN": "通过 GitHub Issues 或社区渠道提交有效 Bug 反馈、复现步骤或关键体验问题定位获得。",
+      en: "Earned by filing actionable bug reports, clear repro steps, or key issue diagnoses on GitHub or in the community.",
+    },
+  },
+  {
     id: "voyage_mark",
     category: "milestone",
     shape: "compass",
@@ -1269,7 +1287,7 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
   return jsonResponse({ ok: true, batch, badges, count: codes.length, codes });
 }
 
-const SUBMITTABLE_BADGES = new Set(["world_weaver", "chronicler", "arcane_forger", "pioneer", "other"]);
+const SUBMITTABLE_BADGES = new Set(["world_weaver", "chronicler", "arcane_forger", "bug_hunter", "pioneer", "other"]);
 const SUBMIT_ACTION = "honors_submit";
 const SUBMIT_MAX_BODY_BYTES = 4096;
 const SUBMIT_MAX_PER_IP_24H = 3;
