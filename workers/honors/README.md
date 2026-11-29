@@ -27,9 +27,27 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 
 ## D1 迁移（版本化）
 
-`schema.sql` 只描述新库的完整结构。线上库的结构变更一律放进 `workers/honors/migrations/`，按文件名顺序执行，并且**改了 `schema.sql` 就要同时新增一份迁移**（语句之间用 `--> statement-breakpoint` 分隔）。应用方式：
+线上库的 DDL 变更一律走 `workers/honors/migrations/`，按文件名顺序执行：
 
-```bash
-npx wrangler d1 migrations list HONORS_DB --remote     # 先看有哪些待执行
-npx wrangler d1 migrations apply HONORS_DB --remote    # 执行前先备份
-```
+- `0001_baseline.sql`：接入迁移体系时的 `schema.sql` 快照（此后的结构变更只走后面的迁移文件，**不要**把新列补进基线：新库会先由基线建表，再由后续迁移重复加列而失败）；
+- `0002_renumber_badge_editions.sql`：序号全量重排 + 旧持有者回填（见文件头说明）；
+- `2026-11-29-flagged-and-blocked-terms.sql`：`badge_holders.flagged`、`honors_blocked_terms`、`honors_self_claims`。
+
+规则：
+
+1. **凡是改了 `schema.sql`，必须同时新增一份迁移**（`000N_<说明>.sql`），语句之间用
+   `--> statement-breakpoint` 分隔；`schema.sql` 只作为新库的完整结构参考。
+2. 已有数据库首次接入迁移体系时，先登记基线再应用后续迁移：
+
+   ```bash
+   npx wrangler d1 migrations list HONORS_DB --remote      # 先看有哪些待执行（执行前先备份）
+   npx wrangler d1 migrations apply HONORS_DB --remote
+   ```
+
+   （0001 全部是 `CREATE ... IF NOT EXISTS`，对线上库幂等。）
+3. 部署后核对线上结构与 `schema.sql` 一致：
+
+   ```bash
+   npx wrangler d1 execute diceframe-honors --remote --command "SELECT name FROM sqlite_master WHERE type IN ('table','index')"
+   npx wrangler d1 execute diceframe-honors --remote --command "PRAGMA table_info(redemption_codes)"
+   ```
