@@ -47,6 +47,7 @@ const FALLBACK_BADGE_NAMES: Record<string, { zh: string; en: string }> = {
   world_weaver: { zh: "世界编织者", en: "World Weaver" },
   chronicler: { zh: "吟游诗人", en: "Chronicler" },
   arcane_forger: { zh: "工坊匠人", en: "Arcane Forger" },
+  bug_hunter: { zh: "捉虫人", en: "Bug Hunter" },
   voyage_mark: { zh: "启航印记", en: "Voyage Mark" },
   core_dev: { zh: "核心开发者", en: "Core Developer" },
   lantern_keeper: { zh: "提灯人", en: "Lantern Keeper" },
