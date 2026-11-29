@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS honors_blocked_terms (
   kind TEXT NOT NULL DEFAULT 'hard',
   added_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS honors_self_claims (
+  claimant_hash TEXT PRIMARY KEY,
+  badge_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);

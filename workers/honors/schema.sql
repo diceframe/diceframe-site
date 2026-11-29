@@ -73,6 +73,14 @@ CREATE TABLE IF NOT EXISTS honors_blocked_terms (
   added_at INTEGER NOT NULL
 );
 
+-- One self-service claim per claimant (hashed IP), and used to enforce the
+-- global cap / window for the configured self-claim badge.
+CREATE TABLE IF NOT EXISTS honors_self_claims (
+  claimant_hash TEXT PRIMARY KEY,
+  badge_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked
   ON badge_holders(is_public, revoked, seq DESC);
 
