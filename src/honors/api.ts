@@ -408,6 +408,9 @@ async function signToken(
   return `${TOKEN_PREFIX}.${payloadSegment}.${b64urlEncode(signature)}`;
 }
 
+/** Raised when an edition serial cannot be allocated; callers answer 503. */
+class EditionUnavailableError extends Error {}
+
 async function loadHolderEditions(
   db: D1DatabaseLike,
   holderId: string,
@@ -424,7 +427,9 @@ async function loadHolderEditions(
       }
     }
     return out;
-  } catch {
+  } catch (exc) {
+    // A missing table/column must not silently mint serial-less credentials.
+    console.error(`[honors] failed to load editions for holder ${holderId}`, exc);
     return {};
   }
 }
@@ -453,13 +458,24 @@ async function ensureHolderEditions(
           .run();
         existing[bid] = nextEd;
         break;
-      } catch {
+      } catch (exc) {
+        console.error(
+          `[honors] edition insert conflict badge=${bid} holder=${holderId} attempt=${attempt + 1}`,
+          exc,
+        );
         const recheck = await loadHolderEditions(db, holderId);
         if (recheck[bid]) {
           existing[bid] = recheck[bid];
           break;
         }
       }
+    }
+    if (!existing[bid]) {
+      // Retries exhausted: fail loudly so redeem/recover answer 503 instead of
+      // issuing a credential whose serial is missing.
+      throw new EditionUnavailableError(
+        `could not allocate an edition serial for badge ${bid} (holder ${holderId})`,
+      );
     }
   }
   return existing;
@@ -888,13 +904,14 @@ async function handleRedeem(
       isPublic === 1 &&
       holderRow.wall_status === "approved" &&
       holderRow.display_name === displayName;
-    if (isMultiUse) {
-      wallStatus = unchangedApproved ? "approved" : holderRow.wall_status === "pending" && isPublic === 1 ? "pending" : "private";
-      shouldNotifyReview = false;
-    } else {
-      wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
-      shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
-    }
+    // Merging into an existing plaque: the holder already proved ownership via
+    // their previous credential, so the code type does not matter — campaign
+    // codes follow the same wall review flow as personal codes here. The
+    // "never enqueue review" rule only covers fresh plaques created by
+    // campaign codes (the branch below).
+    wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
+    // Self-claim codes never open a per-item review issue; the daily digest lists them.
+    shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
 
     const consumed = await consumeCode(finalHolderId);
     if (!consumed) {
@@ -959,7 +976,24 @@ async function handleRedeem(
     // column absent before migration; ignore.
   }
 
-  const editions = await ensureHolderEditions(env.HONORS_DB, finalHolderId, finalBadges, now);
+
+  let editions: Record<string, number>;
+  try {
+    editions = await ensureHolderEditions(env.HONORS_DB, finalHolderId, finalBadges, now);
+  } catch (exc) {
+    // The code was already consumed, so the plaque exists: Recover with the
+    // same personal code retries the serial allocation safely.
+    console.error(`[honors] edition allocation failed during redeem for ${finalHolderId}`, exc);
+    return jsonResponse(
+      {
+        ok: false,
+        code: "edition_unavailable",
+        error:
+          "Could not allocate edition serials right now. Your code has been redeemed — use Recover on this page with the same code to get your plaque.",
+      },
+      503,
+    );
+  }
 
   const token = await signToken(
     { id: finalHolderId, name: displayName, badges: finalBadges, iat: finalIssuedAt, ed: editions },
@@ -989,7 +1023,9 @@ async function handleRedeem(
       name: displayName,
       badges: finalBadges,
       editions,
-      is_public: Boolean(isPublic),
+      // Reflect the real post-redeem state: merges from private plaques and
+      // campaign fresh plaques stay private even though isPublic was requested.
+      is_public: wallStatus !== "private",
       wall_status: wallStatus,
       iat: finalIssuedAt,
     },
@@ -1051,7 +1087,21 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
   }
 
   const badges = JSON.parse(holder.badges_json) as string[];
-  const editions = await ensureHolderEditions(env.HONORS_DB, holder.holder_id, badges, holder.issued_at);
+  let editions: Record<string, number>;
+  try {
+    editions = await ensureHolderEditions(env.HONORS_DB, holder.holder_id, badges, holder.issued_at);
+  } catch (exc) {
+    // Recover consumes nothing, so a simple retry works once D1 recovers.
+    console.error(`[honors] edition allocation failed during recover for ${holder.holder_id}`, exc);
+    return jsonResponse(
+      {
+        ok: false,
+        code: "edition_unavailable",
+        error: "Could not allocate edition serials right now. Please try again in a moment.",
+      },
+      503,
+    );
+  }
   const token = await signToken(
     { id: holder.holder_id, name: holder.display_name, badges, iat: holder.issued_at, ed: editions },
     env.BADGE_PRIVATE_KEY,
@@ -1265,7 +1315,10 @@ async function handleHonorsWall(
         )
           .bind(...chunk)
           .all<{ holder_id: string; badge_id: string; edition_no: number }>()
-          .catch(() => ({ results: [] })),
+          .catch((exc: unknown) => {
+            console.error("[honors] failed to read wall edition serials", exc);
+            return { results: [] };
+          }),
       );
     }
     const editionChunks = await Promise.all(chunkQueries);
@@ -1351,13 +1404,29 @@ async function handleHonorsWall(
   return response;
 }
 
+/** Byte-level constant-time comparison (via fixed-length SHA-256 digests). */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [digestA, digestB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  const bytesA = new Uint8Array(digestA);
+  const bytesB = new Uint8Array(digestB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= bytesA[i]! ^ bytesB[i]!;
+  }
+  return diff === 0;
+}
+
 async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise<Response> {
   const secret = (env.ADMIN_SECRET || "").trim();
   if (!secret || !env.HONORS_DB) {
     return jsonResponse({ ok: false, error: "Admin endpoint disabled." }, 403);
   }
   const auth = request.headers.get("Authorization") || "";
-  if (auth !== `Bearer ${secret}`) {
+  if (!(await timingSafeEqual(auth, `Bearer ${secret}`))) {
     return jsonResponse({ ok: false, error: "Unauthorized." }, 401);
   }
 
@@ -1604,6 +1673,10 @@ async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Respo
   const ipHash = await sha256Hex(`submit-ip:${clientIp || "unknown"}`);
   const urlHash = await sha256Hex(`submit-url:${urlCheck.url.toLowerCase()}`);
 
+  // Known limitation: this quota is a COUNT-then-INSERT without a transaction,
+  // so concurrent submissions can slip a few entries past the daily cap. Not
+  // worth a D1 transaction today — a Turnstile token is single-use, so
+  // exploiting it requires solving one per submission.
   const [ipCountRow, urlDupRow, globalCountRow] = await Promise.all([
     env.HONORS_DB.prepare(
       "SELECT COUNT(*) AS cnt FROM honors_submissions WHERE ip_hash = ? AND created_at > ?",

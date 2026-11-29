@@ -63,7 +63,7 @@ const copy = {
     codeLabel: "活动兑换码",
     codePlaceholder: "例如：DF-K7M2-9X4P-Q8V3",
     recoverHint:
-      "仅支持个人一次性兑换码：输入你名下用过的任意 1 枚个人码，即可一次性找回整张铭牌里的全部勋章与编号（全服公开活动码无法用于找回）。",
+      "仅支持个人一次性兑换码：输入某个你用过的个人码，找回它所兑换到的那张铭牌上的全部勋章与编号。分开兑换过多张铭牌的，需要分别用各自的个人码找回；全服公开活动码无法用于找回。",
     campaignHeading: "全服纪念活动开放中",
     campaignFillBtn: "一键填入兑换码",
     campaignFilledBtn: "已填入",
@@ -71,12 +71,12 @@ const copy = {
     campaignExpand: (n: number) => `展开其余 ${n} 个活动`,
     campaignCollapse: "收起活动列表",
     campaignDismiss: "不再显示此活动",
+    campaignWallNote:
+      "这是活动公开码：奖章会进入你的陈列柜，但不会展示在社区荣誉墙（活动码不做实名展示）。",
     nameLabel: "刻在勋章上的署名",
     namePlaceholder: "输入你希望展示的昵称（1~20 字）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
-    campaignWallNote:
-      "这是活动公开码：奖章会进入你的陈列柜，但不会展示在社区荣誉墙（活动码不做实名展示）。",
     selfClaimHint: "没有兑换码？当前开放自助领取的徽章可以在这里领取，同一网络限领一次（需人机验证）。",
     selfClaimBtn: "领取我的专属码",
     selfClaimBusy: "生成中…",
@@ -87,11 +87,13 @@ const copy = {
     mergeToggle: "我已有勋章，把新勋章合并进去",
     mergeHelpLabel: "为什么要贴旧的 DFB1. 领取码？",
     mergeHelpBody:
-      "因为 DiceFrame 没有账号密码，你之前拿到的那串 DFB1. 领取码就是证明「你是本人」的钥匙。把它贴在下面，新勋章就会和旧勋章合并到一起（回客户端一次点亮全部勋章）；如果你是第一次领勋章，不用勾选这里。",
+      "因为 DiceFrame 没有账号密码，你之前拿到的那串 DFB1. 领取码就是证明「你是本人」的钥匙。把它贴在下面，新勋章就会和旧勋章合并到一起（回客户端一次点亮全部勋章）；如果你是第一次领勋章，不用勾选这里。不记得领取码在哪里：打开 DiceFrame → 管理 → 设置 → 荣誉殿堂，点面板顶部的「复制领取码」就能拿到；手边没有客户端时，也可以用之前的个人兑换码在本页「找回领取码」取回。合并时保持署名不变无需重新审核；修改署名会重新提交荣誉墙审核。",
     mergePlaceholder: "粘贴你上次领到的 DFB1. 开头领取码",
     savedBanner: (name: string, id: string) =>
       `已自动关联你本机保存的「${name} (${id})」，新兑换的勋章会自动和旧勋章合并到一起。`,
     switchNewPlaque: "不合并，另建新卡",
+    newPlaqueHint: "另建新卡会生成一张只含本次勋章的独立铭牌，与原有铭牌无关；客户端同一时间只展示一张铭牌。",
+    newPlaqueHintCampaign: "全服活动码不合并而另建新卡，这张新卡将无法通过官网找回，请保存好生成的 DFB1. 领取码。",
     faqTitle: "常见问题",
     faqItems: [
       {
@@ -105,6 +107,30 @@ const copy = {
       {
         q: "换电脑或重装后勋章还在吗？",
         a: "在。只要保存好 DFB1. 领取码（或用个人兑换码在本页「找回领取码」），随时可以重新粘贴恢复。",
+      },
+      {
+        q: "「找回领取码」找回的是什么？我用过好几个兑换码。",
+        a: "找回的是你输入的那个兑换码所兑换到的整张铭牌，包含这张铭牌上现有的全部勋章、藏品序号和当前署名，而不是只找回这个码对应的那一枚勋章。如果每次兑换都勾选了「合并」，所有勋章都在同一张铭牌上，用其中任意一个个人码找回的结果都一样；如果当时没有合并，那就是几张互相独立的铭牌，需要分别用各自的个人码找回。",
+      },
+      {
+        q: "为什么活动兑换码不能用来找回？",
+        a: "全服通用的活动码是公开的，一个人人可领的码无法判断该找回给谁，所以找回只接受个人专属的一次性码。活动勋章合并进已有铭牌后，用那张铭牌的任一个人码就能一并找回。如果你没有合并、只用活动码单独新开了一张铭牌，它没有任何可用于找回的凭证，请务必保存好当时生成的 DFB1. 领取码。",
+      },
+      {
+        q: "「合并」和「另建新卡」有什么区别？",
+        a: "合并：新勋章加入你现有的铭牌，署名、铭牌号和已有编号都不变，回客户端粘贴新领取码即可一次点亮全部勋章。另建新卡：生成一张只含这枚新勋章的独立铭牌，和原有铭牌没有任何关联。DiceFrame 客户端同一时间只展示一张铭牌，粘贴新卡的领取码后，原铭牌上的勋章在客户端里会暂时看不到（数据仍然保留，贴回原领取码即可切回）。已经有勋章的话，推荐勾选合并。",
+      },
+      {
+        q: "兑换或合并时修改署名会怎么样？",
+        a: "署名不变：已通过审核的荣誉墙展示不受影响，无需重新审核。修改署名：会重新提交荣誉墙审核，审核期间铭牌暂时不在公开荣誉墙显示，通过后以新署名展示；客户端里的勋章和编号不受影响。修改署名后请使用新生成的 DFB1. 领取码，旧领取码不能再用于在官网合并。",
+      },
+      {
+        q: "我能把分散在几张铭牌上的勋章合到一起吗？",
+        a: "目前没有自助合并两张已有铭牌的入口。今后兑换新码时，勾选「合并」并贴入你想保留的那张铭牌的领取码，新勋章就会进入这张铭牌；其余铭牌仍可随时贴回它们的领取码来切换展示。",
+      },
+      {
+        q: "我的 DFB1. 领取码在哪里能找到？",
+        a: "三个地方都可以：DiceFrame 客户端「管理 → 设置 → 荣誉殿堂」里的「复制领取码」按钮；本页兑换成功后显示的领取码；或者用你用过的任一个人兑换码在「找回领取码」取回。全服活动码不能用于找回。",
       },
     ],
     submitRedeem: "兑换并生成领取码",
@@ -143,7 +169,7 @@ const copy = {
     codeLabel: "Event redemption code",
     codePlaceholder: "e.g. DF-K7M2-9X4P-Q8V3",
     recoverHint:
-      "Personal single-use codes only: enter any personal code you previously redeemed to recover all badges and edition numbers on your plaque (shared public campaign codes cannot be used for recovery).",
+      "Personal single-use codes only: enter a personal code you redeemed to recover all badges and edition numbers on the plaque that code was redeemed to. If you redeemed codes separately you have several plaques — recover each with its own code. Shared public campaign codes cannot be used for recovery.",
     campaignHeading: "Live Community Event",
     campaignFillBtn: "Use This Code",
     campaignFilledBtn: "Filled",
@@ -151,13 +177,13 @@ const copy = {
     campaignExpand: (n: number) => `Show ${n} more events`,
     campaignCollapse: "Fold the event list",
     campaignDismiss: "Don't show this event again",
+    campaignWallNote:
+      "This is a public activity code: the badge goes to your showcase but will not appear on the community honors wall (activity codes are not listed by name).",
     nameLabel: "Engraved display name",
     namePlaceholder: "Name to engrave on your plaque (1–20 chars)",
     publicLabel: "Display my name on the community honors wall",
     publicHint:
       "You will receive your badge code right away; public wall entries appear after review.",
-    campaignWallNote:
-      "This is a public activity code: the badge goes to your showcase but will not appear on the community honors wall (activity codes are not listed by name).",
     selfClaimHint: "No code? Badges that are open for self-claim can be claimed here — one per network (human verification required).",
     selfClaimBtn: "Claim my code",
     selfClaimBusy: "Issuing…",
@@ -168,11 +194,13 @@ const copy = {
     mergeToggle: "I already have badges — merge this one in",
     mergeHelpLabel: "Why paste my previous DFB1. badge code?",
     mergeHelpBody:
-      "Since DiceFrame has no accounts or passwords, your previous DFB1. badge code proves it is you. Paste it below so the new badge merges with your existing ones in one code. Leave unchecked if this is your first badge.",
+      "Since DiceFrame has no accounts or passwords, your previous DFB1. badge code proves it is you. Paste it below so the new badge merges with your existing ones in one code. Leave unchecked if this is your first badge. Not sure where it is: open DiceFrame → Manage → Settings → Honors and click “Copy Code” at the top of the panel; without your DiceFrame at hand, you can also get it back with Recover using a personal code. Keeping your display name unchanged needs no new review; changing it resubmits your plaque for honors wall review.",
     mergePlaceholder: "Paste your previous DFB1. badge code",
     savedBanner: (name: string, id: string) =>
       `Linked to your saved badges for "${name} (${id})" — new badges will merge automatically.`,
     switchNewPlaque: "Don't merge",
+    newPlaqueHint: "Starting a new plaque creates a separate plaque holding only this badge, unlinked to your existing one; DiceFrame shows one plaque at a time.",
+    newPlaqueHintCampaign: "A standalone plaque created from a public campaign code cannot be recovered on the website — keep the DFB1. badge code you are given.",
     faqTitle: "Quick Guide",
     faqItems: [
       {
@@ -186,6 +214,30 @@ const copy = {
       {
         q: "Will I keep my badges on a new computer?",
         a: "Yes. Keep your DFB1. badge code (or use Recover with a personal code) and paste it into any DiceFrame installation anytime.",
+      },
+      {
+        q: "What does Recover give back? I have redeemed several codes.",
+        a: "Recover returns the whole plaque that the code you entered was redeemed to — every badge currently on that plaque, their edition numbers and its current display name — not just the one badge that code stood for. If you ticked “merge” every time, all badges live on one plaque and any of your personal codes recovers the same thing. If you redeemed them separately, you have several independent plaques and need to recover each with its own personal code.",
+      },
+      {
+        q: "Why can’t a campaign code be used to recover?",
+        a: "Public campaign codes are shared by everyone, so there is no way to tell whose plaque to return; recovery only accepts personal single-use codes. Once a campaign badge has been merged into an existing plaque, any personal code of that plaque recovers it as well. If you redeemed a campaign code on its own without merging, that plaque has no recovery credential at all — keep the DFB1. badge code you were given.",
+      },
+      {
+        q: "What is the difference between “merge” and “start a new plaque”?",
+        a: "Merge adds the new badge to your existing plaque; your display name, plaque ID and existing edition numbers stay the same, and pasting the new badge code in DiceFrame lights up everything at once. A new plaque is a separate plaque holding only this badge, with no link to your existing one. DiceFrame shows one plaque at a time, so after you paste the new plaque’s code the badges on your previous plaque are temporarily hidden (nothing is lost — paste its code again to switch back). If you already have badges, merging is recommended.",
+      },
+      {
+        q: "What happens if I change my display name while redeeming or merging?",
+        a: "Same name: an already approved honors wall entry is unaffected and needs no new review. Changed name: your plaque is resubmitted for honors wall review; it is hidden from the public wall until approved, then shown under the new name. Badges and edition numbers in DiceFrame are not affected. After a rename, use the newly generated DFB1. badge code — the old one can no longer be used to merge on the website.",
+      },
+      {
+        q: "Can I combine badges spread over several plaques?",
+        a: "There is no self-service way to merge two existing plaques yet. When you redeem a new code, tick “merge” and paste the badge code of the plaque you want to keep, and the new badge joins that plaque. Your other plaques stay available: paste their codes any time to switch which one is shown.",
+      },
+      {
+        q: "Where can I find my DFB1. badge code?",
+        a: "In any of three places: the “Copy Code” button in DiceFrame under Manage → Settings → Honors; the code shown right after a successful redemption on this page; or Recover on this page with any personal code you have redeemed. Campaign codes cannot be used to recover.",
       },
     ],
     submitRedeem: "Redeem & Get Badge Code",
@@ -302,6 +354,14 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       ),
     [campaigns, claimState],
   );
+  // The entered redemption code belongs to a currently advertised campaign.
+  const campaignCodeMatch = useMemo(
+    () =>
+      campaigns.some(
+        (campaign) => campaign.code.trim().toUpperCase() === code.trim().toUpperCase(),
+      ),
+    [campaigns, code],
+  );
   const shownCampaigns = campaignStripExpanded
     ? visibleCampaigns
     : visibleCampaigns.slice(0, CAMPAIGN_STRIP_LIMIT);
@@ -385,6 +445,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       ),
     [campaigns, code],
   );
+
   async function onSelfClaim(): Promise<void> {
     setError("");
     if (!turnstileToken) {
@@ -696,6 +757,18 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         {t.switchNewPlaque}
                       </button>
                     </div>
+                  )}
+
+                  {savedPlaque && !showMerge && (
+                    <p
+                      className={`m-0 rounded-lg border px-3.5 py-2.5 text-xs leading-relaxed ${
+                        campaignCodeMatch
+                          ? "border-[#d9be7b] bg-[#fdf7e7] text-[#6e4b0e]"
+                          : "border-[#d6e5e7] bg-[#f5fafa] text-[#465f6b]"
+                      }`}
+                    >
+                      {campaignCodeMatch ? t.newPlaqueHintCampaign : t.newPlaqueHint}
+                    </p>
                   )}
 
                   <div className="space-y-1.5">
