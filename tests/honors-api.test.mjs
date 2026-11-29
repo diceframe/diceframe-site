@@ -105,6 +105,29 @@ function createDb(seed = {}) {
       editions.push({ badge_id: badgeId, holder_id: holderId, edition_no: editionNo, awarded_at: awardedAt });
       return { rows: [], meta: { changes: 1 } };
     }
+    if (query.startsWith("SELECT holder_id, display_name, badges_json")) {
+      const approved = [...holders.values()].filter(
+        (h) => h.is_public === 1 && h.wall_status === "approved" && !h.revoked
+          && editions.some((e) => e.holder_id === h.holder_id),
+      );
+      const [, , , limitArg, offsetArg] = args;
+      const page = approved
+        .sort((a, b) => b.seq - a.seq)
+        .slice(Number(offsetArg), Number(offsetArg) + Number(limitArg));
+      return { results: page.map((h) => ({ holder_id: h.holder_id, display_name: h.display_name, badges_json: h.badges_json })), meta: {} };
+    }
+    if (query.startsWith("SELECT COUNT(*) AS total FROM badge_holders")) {
+      // Approved holders on the wall: public, approved, alive, holding at least
+      // one edition (the counter/NOT IN variant is approximated by the same rule).
+      const approved = [...holders.values()].filter(
+        (h) => h.is_public === 1 && h.wall_status === "approved" && !h.revoked
+          && editions.some((e) => e.holder_id === h.holder_id),
+      );
+      return { results: [{ total: approved.length }], meta: {} };
+    }
+    if (query.startsWith("SELECT holder_id FROM badge_holders WHERE revoked = 1")) {
+      return { results: [...holders.values()].filter((h) => h.revoked).map((h) => ({ holder_id: h.holder_id })), meta: {} };
+    }
     if (query.startsWith("SELECT term, kind FROM honors_blocked_terms")) {
       return { results: terms, meta: {} };
     }
@@ -379,6 +402,27 @@ test("without a wordlist the moderation step stays quiet and redeem still works"
   assert.equal(db.holders.get("DF-0101").flagged, 0);
 });
 
+test("an open self-claim is advertised as a codeless campaign in the wall response", async () => {
+  const db = createDb();
+  const res = await claimWith(db, { SELF_CLAIM_BADGE: "pioneer" }, "203.0.113.7");
+  assert.equal(res.body.ok, true);
+
+  const wallResponse = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/api/honors?limit=1"),
+    makeEnv(db, { SELF_CLAIM_BADGE: "pioneer", SELF_CLAIM_UNTIL: "1798761599" }),
+  );
+  const wall = await wallResponse.json();
+  const claimCampaigns = wall.campaigns.filter((c) => c.claim);
+  assert.equal(claimCampaigns.length, 1);
+  const claimCampaign = claimCampaigns[0];
+  assert.equal(claimCampaign.slug, "self_claim_pioneer");
+  assert.equal(claimCampaign.badge_id, "pioneer");
+  assert.equal(claimCampaign.code, "");
+  assert.equal(claimCampaign.title_zh.includes("限时领取"), true);
+  assert.ok(claimCampaign.expires_at > 0);
+  // Code campaigns are untouched and stay distinguishable from the claim one.
+  assert.equal(wall.campaigns.some((c) => c.claim && c.code !== ""), false);
+});
 test("self-claim is closed until configured, then issues one code per address within the cap", async () => {
   const db = createDb();
   const disabled = await claimWith(db, {}, "203.0.113.7");

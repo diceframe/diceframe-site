@@ -27,6 +27,8 @@ export interface PublicCampaign {
   /** Normalized badge list; older API responses only carry `badge_id`. */
   badge_ids?: string[];
   code: string;
+  /** A codeless self-claim activity: the button claims directly on /redeem. */
+  claim?: boolean;
   title_zh: string;
   title_en: string;
   summary_zh: string;

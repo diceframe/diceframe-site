@@ -77,12 +77,10 @@ const copy = {
     namePlaceholder: "输入你希望展示的昵称（1~20 字）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
-    selfClaimHint: "没有兑换码？当前开放自助领取的徽章可以在这里领取，同一网络限领一次（需人机验证）。",
     selfClaimBtn: "领取我的专属码",
     selfClaimBusy: "生成中…",
     selfClaimNeedVerify: "请先完成人机验证。",
     selfClaimFailed: "领取失败，请稍后重试。",
-    selfClaimCardTitle: "自助领取开放中",
     pendingNotice:
       "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，把新勋章合并进去",
@@ -185,12 +183,10 @@ const copy = {
     publicLabel: "Display my name on the community honors wall",
     publicHint:
       "You will receive your badge code right away; public wall entries appear after review.",
-    selfClaimHint: "No code? Badges that are open for self-claim can be claimed here — one per network (human verification required).",
     selfClaimBtn: "Claim my code",
     selfClaimBusy: "Issuing…",
     selfClaimNeedVerify: "Please complete human verification first.",
     selfClaimFailed: "Could not issue a code. Please try again.",
-    selfClaimCardTitle: "Self-Claim Open",
     pendingNotice:
       "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "I already have badges — merge this one in",
@@ -335,8 +331,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [campaigns, setCampaigns] = useState<PublicCampaign[]>([]);
   // Shown only while the server reports self-claim as open; a disabled or
   // closed claim must not offer a button that can only fail.
-  const [selfClaimOpen, setSelfClaimOpen] = useState(false);
-  const [selfClaimBadgeId, setSelfClaimBadgeId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
@@ -369,26 +363,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     ? visibleCampaigns
     : visibleCampaigns.slice(0, CAMPAIGN_STRIP_LIMIT);
   const foldedCampaignCount = visibleCampaigns.length - shownCampaigns.length;
-  // The self-claim activity rides in the campaign strip as its own card; its
-  // button claims directly instead of filling a code.
-  const claimCard: (PublicCampaign & { claim?: boolean }) | null =
-    selfClaimOpen && selfClaimBadgeId
-      ? {
-          slug: "__self_claim__",
-          badge_id: selfClaimBadgeId,
-          badge_ids: [selfClaimBadgeId],
-          code: "",
-          title_zh: "",
-          title_en: "",
-          summary_zh: "",
-          summary_en: "",
-          expires_at: null,
-          claim: true,
-        }
-      : null;
-  const campaignCards: (PublicCampaign & { claim?: boolean })[] = claimCard
-    ? [...visibleCampaigns, claimCard]
-    : visibleCampaigns;
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -412,7 +386,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         (payload: {
           catalog?: SiteBadgeDefinition[];
           campaigns?: PublicCampaign[];
-          self_claim?: { badge_id?: string; open?: boolean };
         } | null) => {
         if (!active || !payload) return;
         if (payload.catalog?.length) {
@@ -421,8 +394,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         if (Array.isArray(payload.campaigns)) {
           setCampaigns(payload.campaigns);
         }
-        setSelfClaimOpen(payload.self_claim?.open === true);
-        setSelfClaimBadgeId(payload.self_claim?.badge_id || "");
         },
       ).catch(() => {
         // Fallback badge names handle offline gracefully
@@ -631,7 +602,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
 
             {/* Live Public Campaign Strip (dynamically controlled from D1 honors_campaigns):
                 one visible campaign keeps the compact card; several share a foldable list. */}
-            {mode === "redeem" && campaignCards.length === 1 && (
+            {mode === "redeem" && visibleCampaigns.length === 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -639,9 +610,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       {t.campaignHeading}
                     </span>
                     <span className="text-xs font-semibold text-[#fff7e2]">
-                      {campaignCards[0].claim ? t.selfClaimCardTitle : campaignTitle(campaignCards[0])}
+                      {campaignTitle(visibleCampaigns[0])}
                     </span>
-                    {resolveCampaignBadgeIds(campaignCards[0]).map((badgeId) => (
+                    {resolveCampaignBadgeIds(visibleCampaigns[0]).map((badgeId) => (
                       <span
                         key={badgeId}
                         className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#9ec4d0]"
@@ -650,46 +621,53 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       </span>
                     ))}
                   </div>
-                  {(campaignCards[0].claim
-                    ? t.selfClaimHint
-                    : campaignSummary(campaignCards[0])) && (
+                  {campaignSummary(visibleCampaigns[0]) && (
                     <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">
-                      {campaignCards[0].claim
-                        ? t.selfClaimHint
-                        : campaignSummary(campaignCards[0])}
+                      {campaignSummary(visibleCampaigns[0])}
                     </p>
                   )}
                 </div>
-                {campaignCards[0].claim ? (
-                  <button
-                    type="button"
-                    disabled={claimBusy}
-                    onClick={onSelfClaim}
-                    className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
-                  </button>
+                {visibleCampaigns[0].claim ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={claimBusy}
+                      onClick={onSelfClaim}
+                      className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t.campaignDismiss}
+                      title={t.campaignDismiss}
+                      onClick={() => setClaimState(dismissCampaign(visibleCampaigns[0].slug))}
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-base leading-none text-[#7f9fb0] transition hover:bg-white/10 hover:text-white"
+                    >
+                      ×
+                    </button>
+                  </div>
                 ) : (
                   <CampaignActions
-                    campaign={campaignCards[0]}
-                    filled={isCodeFilled(campaignCards[0])}
+                    campaign={visibleCampaigns[0]}
+                    filled={isCodeFilled(visibleCampaigns[0])}
                     fillLabel={t.campaignFillBtn}
                     filledLabel={t.campaignFilledBtn}
                     dismissLabel={t.campaignDismiss}
-                    onFill={() => fillCode(campaignCards[0].code)}
-                    onDismiss={() => setClaimState(dismissCampaign(campaignCards[0].slug))}
+                    onFill={() => fillCode(visibleCampaigns[0].code)}
+                    onDismiss={() => setClaimState(dismissCampaign(visibleCampaigns[0].slug))}
                   />
                 )}
               </div>
             )}
-            {mode === "redeem" && campaignCards.length > 1 && (
+            {mode === "redeem" && visibleCampaigns.length > 1 && (
               <div className="rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-4 py-3.5 text-[#edf5f7] shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
                     {t.campaignHeading}
                   </span>
                   <span className="text-[11px] text-[#9ec4d0]">
-                    {t.campaignLive(campaignCards.length)}
+                    {t.campaignLive(visibleCampaigns.length)}
                   </span>
                 </div>
 
@@ -712,37 +690,39 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                           </span>
                         ))}
                       </div>
-                      <CampaignActions
-                        campaign={campaign}
-                        filled={isCodeFilled(campaign)}
-                        fillLabel={t.campaignFillBtn}
-                        filledLabel={t.campaignFilledBtn}
-                        dismissLabel={t.campaignDismiss}
-                        onFill={() => fillCode(campaign.code)}
-                        onDismiss={() => setClaimState(dismissCampaign(campaign.slug))}
-                      />
+                      {campaign.claim ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={claimBusy}
+                            onClick={onSelfClaim}
+                            className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={t.campaignDismiss}
+                            title={t.campaignDismiss}
+                            onClick={() => setClaimState(dismissCampaign(campaign.slug))}
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-base leading-none text-[#7f9fb0] transition hover:bg-white/10 hover:text-white"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ) : (
+                        <CampaignActions
+                          campaign={campaign}
+                          filled={isCodeFilled(campaign)}
+                          fillLabel={t.campaignFillBtn}
+                          filledLabel={t.campaignFilledBtn}
+                          dismissLabel={t.campaignDismiss}
+                          onFill={() => fillCode(campaign.code)}
+                          onDismiss={() => setClaimState(dismissCampaign(campaign.slug))}
+                        />
+                      )}
                     </div>
                   ))}
-                  {claimCard && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1f3a50] bg-[#10233a] px-3 py-2.5">
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-[#fff7e2]">
-                          {t.selfClaimCardTitle}
-                        </span>
-                        <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#cfe3ea]">
-                          {resolveBadgeName(selfClaimBadgeId)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={claimBusy}
-                        onClick={onSelfClaim}
-                        className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {(foldedCampaignCount > 0 || campaignStripExpanded) && (

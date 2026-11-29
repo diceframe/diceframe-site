@@ -550,20 +550,33 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                 </div>
 
                 <div className="flex w-full flex-wrap items-center justify-between gap-2.5 lg:w-auto lg:justify-end">
-                  <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
-                    <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
-                    <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
-                      {activeCampaign.code}
-                    </span>
-                  </div>
-                  <a
-                    href={redeemCodeUrl(language, activeCampaign.code)}
-                    className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
-                  >
-                    {activeCampaignBadgeIds.length > 1
-                      ? t.campaignClaimAll(activeCampaignBadgeIds.length)
-                      : t.campaignClaimCta}
-                  </a>
+                  {activeCampaign.claim ? (
+                    <a
+                      href={redeemPath(language)}
+                      className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+                    >
+                      {activeCampaignBadgeIds.length > 1
+                        ? t.campaignClaimAll(activeCampaignBadgeIds.length)
+                        : t.campaignClaimCta}
+                    </a>
+                  ) : (
+                    <>
+                      <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
+                        <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
+                        <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
+                          {activeCampaign.code}
+                        </span>
+                      </div>
+                      <a
+                        href={redeemCodeUrl(language, activeCampaign.code)}
+                        className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+                      >
+                        {activeCampaignBadgeIds.length > 1
+                          ? t.campaignClaimAll(activeCampaignBadgeIds.length)
+                          : t.campaignClaimCta}
+                      </a>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

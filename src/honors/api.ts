@@ -9,6 +9,7 @@
  */
 
 import { buildSiteBadgeSvg } from "../components/honors/badgeArtwork";
+import type { PublicCampaign } from "../config/honors";
 
 export interface HonorsEnv {
   HONORS_DB?: D1DatabaseLike;
@@ -670,14 +671,14 @@ async function moderateDisplayName(db: D1DatabaseLike, displayName: string): Pro
   }
 }
 
-/** Whether self-service claim is open right now, for the redeem page. */
-function selfClaimStatus(env: HonorsEnv): { badge_id: string; open: boolean } {
+/** Whether self-service claim is open right now, for both pages. */
+function selfClaimStatus(env: HonorsEnv): { badge_id: string; until: number | null; open: boolean } {
   const badgeId = (env.SELF_CLAIM_BADGE || "").trim();
-  if (!BADGE_ID_RE.test(badgeId)) return { badge_id: "", open: false };
+  if (!BADGE_ID_RE.test(badgeId)) return { badge_id: "", until: null, open: false };
   const untilRaw = (env.SELF_CLAIM_UNTIL || "").trim();
   const until = untilRaw && Number.isFinite(Number(untilRaw)) ? Number(untilRaw) : null;
   const open = until === null || Math.floor(Date.now() / 1000) <= until;
-  return { badge_id: badgeId, open };
+  return { badge_id: badgeId, until, open };
 }
 
 async function handleRedeem(
@@ -1363,7 +1364,7 @@ async function handleHonorsWall(
 
   const total = Number(totalRow?.total ?? items.length);
   const revoked = (revokedRes.results || []).map((r) => r.holder_id);
-  const campaigns = (campaignsRes.results || []).map((c) => ({
+  const campaigns: Array<PublicCampaign> = (campaignsRes.results || []).map((c) => ({
     slug: c.slug,
     badge_id: c.badge_id,
     // A multi-badge campaign keeps its ids comma-joined in D1; the array is the normalized form.
@@ -1375,6 +1376,29 @@ async function handleHonorsWall(
     summary_en: c.summary_en || "",
     expires_at: c.expires_at ? Number(c.expires_at) : null,
   }));
+
+  // The self-claim activity rides in the campaigns list so the redeem strip and
+  // the wall banner advertise it like any campaign; `claim` marks it codeless
+  // (the button claims directly instead of filling a code).
+  const claim = selfClaimStatus(env);
+  if (claim.open) {
+    const entry = catalogWithImages.find((item) => item.id === claim.badge_id);
+    const entryName = (entry?.name ?? {}) as Record<string, string>;
+    const nameZh = entryName["zh-CN"] || claim.badge_id;
+    const nameEn = entryName.en || claim.badge_id;
+    campaigns.push({
+      slug: `self_claim_${claim.badge_id}`,
+      badge_id: claim.badge_id,
+      badge_ids: [claim.badge_id],
+      code: "",
+      title_zh: `${nameZh}限时领取`,
+      title_en: `${nameEn} Limited-Time Claim`,
+      summary_zh: `无需兑换码，完成人机验证即可直接领取「${nameZh}」纪念勋章，同一网络限领一份。`,
+      summary_en: `No code needed — pass the human check and claim your ${nameEn} badge directly, one per network.`,
+      expires_at: claim.until,
+      claim: true,
+    });
+  }
 
   // Keep the catalog/wall fresh: browsers always revalidate so a redeploy shows
   // new badges on a normal refresh, while the edge still absorbs bursts.
