@@ -582,6 +582,9 @@ async function handleRedeem(
     return jsonResponse({ ok: false, error: "Invalid JSON body." }, 400);
   }
 
+  const turnstileGate = await requireTurnstile(request, body, env);
+  if (turnstileGate) return turnstileGate;
+
   const rawCode = typeof body.code === "string" ? normalizeCode(body.code) : "";
   if (rawCode.length < 6 || rawCode.length > 64) {
     return jsonResponse({ ok: false, code: "invalid_code", error: "Invalid redemption code." }, 400);
@@ -886,6 +889,9 @@ async function handleRecover(request: Request, env: HonorsEnv): Promise<Response
   } catch {
     return jsonResponse({ ok: false, error: "Invalid JSON body." }, 400);
   }
+
+  const turnstileGate = await requireTurnstile(request, body, env);
+  if (turnstileGate) return turnstileGate;
 
   const rawCode = typeof body.code === "string" ? normalizeCode(body.code) : "";
   if (rawCode.length < 6 || rawCode.length > 64) {
@@ -1363,6 +1369,29 @@ async function verifyTurnstileToken(
     // Fail closed on network/timeout/JSON errors
     return false;
   }
+}
+
+/** Gate a public endpoint on Turnstile before it touches D1. Returns an error response when blocked. */
+async function requireTurnstile(
+  request: Request,
+  body: Record<string, unknown>,
+  env: HonorsEnv,
+): Promise<Response | null> {
+  if (!(env.TURNSTILE_SECRET || "").trim()) {
+    return jsonResponse(
+      { ok: false, code: "turnstile_unavailable", error: "Human verification is not configured." },
+      503,
+    );
+  }
+  const token = typeof body.turnstile_token === "string" ? body.turnstile_token.trim() : "";
+  const clientIp = (request.headers.get("CF-Connecting-IP") || "").trim();
+  if (!(await verifyTurnstileToken(token, clientIp, env))) {
+    return jsonResponse(
+      { ok: false, code: "turnstile_failed", error: "Human verification failed or expired. Please verify again." },
+      403,
+    );
+  }
+  return null;
 }
 
 async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Response> {

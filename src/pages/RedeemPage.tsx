@@ -19,6 +19,7 @@ import {
   writeSavedPlaque,
   type SavedPlaque,
 } from "~/honors/campaignState";
+import { TurnstileWidget } from "~/components/honors/TurnstileWidget";
 
 /** Campaign rows shown before the strip folds the rest away. */
 const CAMPAIGN_STRIP_LIMIT = 2;
@@ -113,12 +114,14 @@ const copy = {
     errCodeRequired: "请先输入兑换码。",
     errNameRequired: "请填写想刻在勋章上的署名。",
     errNetwork: "暂时无法连接服务，请稍后重试。",
+    errTurnstileRequired: "请先完成下方人机验证。",
     errMap: {
       code_not_found: "未找到该兑换码，请核对输入是否有误。",
       code_already_claimed: "该个人兑换码已被使用；如果你是本人，请切换到「找回领取码」。",
       code_expired: "该限时活动兑换码已过期。",
       code_exhausted: "该活动兑换码已领完。",
       already_claimed_campaign: "你已经领取过该活动兑换码，无需重复领取。",
+      turnstile_failed: "人机验证未通过或已过期，请重新验证后再试。",
       campaign_code_no_recover:
         "全服通用活动码无法用于找回个人铭牌，请使用个人专属兑换码或妥善保存你的 DFB1. 领取码。",
     } as Record<string, string>,
@@ -185,6 +188,7 @@ const copy = {
     errCodeRequired: "Please enter your redemption code.",
     errNameRequired: "Please enter a display name.",
     errNetwork: "Unable to connect right now. Please try again shortly.",
+    errTurnstileRequired: "Please complete the human verification below first.",
     errMap: {
       code_not_found: "Redemption code not found. Please check your input.",
       code_already_claimed:
@@ -192,6 +196,7 @@ const copy = {
       code_expired: "This limited-time event code has expired.",
       code_exhausted: "This campaign code has reached its redemption limit.",
       already_claimed_campaign: "You have already redeemed this campaign code.",
+      turnstile_failed: "Human verification failed or expired. Please verify again.",
       campaign_code_no_recover:
         "Shared campaign codes cannot recover a personal plaque; please use a personal code or keep your DFB1. badge code.",
     } as Record<string, string>,
@@ -263,6 +268,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   // Claims and dismissals live in localStorage, so a campaign's banner goes away on this device.
   const [claimState, setClaimState] = useState(readCampaignClaimState);
   const [campaignStripExpanded, setCampaignStripExpanded] = useState(false);
@@ -359,6 +366,10 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       setError(t.errNameRequired);
       return;
     }
+    if (!turnstileToken) {
+      setError(t.errTurnstileRequired);
+      return;
+    }
 
     setBusy(true);
     try {
@@ -370,8 +381,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               display_name: displayName.trim(),
               is_public: isPublic,
               existing_token: showMerge ? existingToken.trim() : "",
+              turnstile_token: turnstileToken,
             }
-          : { code: cleanedCode };
+          : { code: cleanedCode, turnstile_token: turnstileToken };
 
       const res = await fetch(`${HONORS_API_BASE}${endpoint}`, {
         method: "POST",
@@ -406,6 +418,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       setError(t.errNetwork);
     } finally {
       setBusy(false);
+      // Turnstile tokens are single-use; reset after every attempt for the next one.
+      setTurnstileToken("");
+      setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -680,6 +695,14 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   {error}
                 </div>
               )}
+
+              <div className="flex justify-center">
+                <TurnstileWidget
+                  language={language}
+                  onToken={setTurnstileToken}
+                  resetSignal={turnstileReset}
+                />
+              </div>
 
               <button
                 type="submit"
