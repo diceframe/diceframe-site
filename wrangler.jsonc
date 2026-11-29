@@ -27,7 +27,13 @@
   "vars": {
     "GITHUB_REVIEW_REPO": "diceframe/honors-ops",
     "TURNSTILE_SITEKEY": "0x4AAAAAAGXNLJiIriaQsqnC",
-    "TURNSTILE_HOSTNAMES": "diceframe.com,www.diceframe.com"
+    "TURNSTILE_HOSTNAMES": "diceframe.com,www.diceframe.com",
+    // Self-service claim (POST /badge/api/claim). Empty SELF_CLAIM_BADGE disables it.
+    // UNTIL keeps the pioneer campaign's original deadline; CAP is a fuse against
+    // Turnstile-solving farms and can be removed for unlimited.
+    "SELF_CLAIM_BADGE": "pioneer",
+    "SELF_CLAIM_UNTIL": "1798761599",
+    "SELF_CLAIM_CAP": "1000"
   },
   "d1_databases": [
     {
