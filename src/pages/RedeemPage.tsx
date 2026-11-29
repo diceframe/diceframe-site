@@ -77,6 +77,11 @@ const copy = {
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
     campaignWallNote:
       "这是活动公开码：奖章会进入你的陈列柜，但不会展示在社区荣誉墙（活动码不做实名展示）。",
+    selfClaimHint: "没有兑换码？当前开放自助领取的徽章可以在这里领取，同一网络限领一次（需人机验证）。",
+    selfClaimBtn: "领取我的专属码",
+    selfClaimBusy: "生成中…",
+    selfClaimNeedVerify: "请先完成人机验证。",
+    selfClaimFailed: "领取失败，请稍后重试。",
     pendingNotice:
       "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，把新勋章合并进去",
@@ -153,6 +158,11 @@ const copy = {
       "You will receive your badge code right away; public wall entries appear after review.",
     campaignWallNote:
       "This is a public activity code: the badge goes to your showcase but will not appear on the community honors wall (activity codes are not listed by name).",
+    selfClaimHint: "No code? Badges that are open for self-claim can be claimed here — one per network (human verification required).",
+    selfClaimBtn: "Claim my code",
+    selfClaimBusy: "Issuing…",
+    selfClaimNeedVerify: "Please complete human verification first.",
+    selfClaimFailed: "Could not issue a code. Please try again.",
     pendingNotice:
       "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "I already have badges — merge this one in",
@@ -269,12 +279,16 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [savedPlaque, setSavedPlaque] = useState<SavedPlaque | null>(null);
   const [catalogMap, setCatalogMap] = useState<Map<string, SiteBadgeDefinition>>(() => new Map());
   const [campaigns, setCampaigns] = useState<PublicCampaign[]>([]);
+  // Shown only while the server reports self-claim as open; a disabled or
+  // closed claim must not offer a button that can only fail.
+  const [selfClaimOpen, setSelfClaimOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<RedeemResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [claimBusy, setClaimBusy] = useState(false);
   // Claims and dismissals live in localStorage, so a campaign's banner goes away on this device.
   const [claimState, setClaimState] = useState(readCampaignClaimState);
   const [campaignStripExpanded, setCampaignStripExpanded] = useState(false);
@@ -311,7 +325,12 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     let active = true;
     fetch(`${HONORS_API_BASE}/api/honors?page=1&limit=1`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { catalog?: SiteBadgeDefinition[]; campaigns?: PublicCampaign[] } | null) => {
+      .then(
+        (payload: {
+          catalog?: SiteBadgeDefinition[];
+          campaigns?: PublicCampaign[];
+          self_claim?: { badge_id?: string; open?: boolean };
+        } | null) => {
         if (!active || !payload) return;
         if (payload.catalog?.length) {
           setCatalogMap(new Map(payload.catalog.map((b) => [b.id, b])));
@@ -319,8 +338,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         if (Array.isArray(payload.campaigns)) {
           setCampaigns(payload.campaigns);
         }
-      })
-      .catch(() => {
+        setSelfClaimOpen(payload.self_claim?.open === true);
+        },
+      ).catch(() => {
         // Fallback badge names handle offline gracefully
       });
     return () => {
@@ -365,6 +385,32 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       ),
     [campaigns, code],
   );
+  async function onSelfClaim(): Promise<void> {
+    setError("");
+    if (!turnstileToken) {
+      setError(t.selfClaimNeedVerify);
+      return;
+    }
+    setClaimBusy(true);
+    try {
+      const res = await fetch(`${HONORS_API_BASE}/api/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnstile_token: turnstileToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; error?: string };
+      if (!res.ok || !data.ok || !data.code) {
+        setError(data.error || t.selfClaimFailed);
+        return;
+      }
+      fillCode(data.code);
+      setTurnstileReset((n) => n + 1);
+    } catch {
+      setError(t.selfClaimFailed);
+    } finally {
+      setClaimBusy(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -618,6 +664,20 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   </p>
                 )}
               </div>
+
+              {mode === "redeem" && selfClaimOpen && (
+                <div className="rounded-xl border border-[#cfe0e3] bg-[#f3f9fa] p-3.5 text-xs text-[#314a56]">
+                  <p className="m-0 mb-2 leading-relaxed">{t.selfClaimHint}</p>
+                  <button
+                    type="button"
+                    disabled={claimBusy}
+                    onClick={onSelfClaim}
+                    className="cursor-pointer rounded-lg border border-[#0f2438] bg-[#0f2438] px-3.5 py-1.5 text-xs font-medium text-[#f7de9c] transition hover:bg-[#17344f] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
+                  </button>
+                </div>
+              )}
 
               {mode === "redeem" && (
                 <>
