@@ -72,7 +72,7 @@ const copy = {
     campaignCollapse: "收起活动列表",
     campaignDismiss: "不再显示此活动",
     nameLabel: "刻在勋章上的署名",
-    namePlaceholder: "输入你希望展示的昵称（1~20 字，请勿包含链接或联系方式）",
+    namePlaceholder: "输入你希望展示的昵称（1~20 字）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
     pendingNotice:
@@ -145,7 +145,7 @@ const copy = {
     campaignCollapse: "Fold the event list",
     campaignDismiss: "Don't show this event again",
     nameLabel: "Engraved display name",
-    namePlaceholder: "Name to engrave on your plaque (1–20 chars, no links or contacts)",
+    namePlaceholder: "Name to engrave on your plaque (1–20 chars)",
     publicLabel: "Display my name on the community honors wall",
     publicHint:
       "You will receive your badge code right away; public wall entries appear after review.",
