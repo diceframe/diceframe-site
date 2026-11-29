@@ -1393,8 +1393,8 @@ async function handleHonorsWall(
       code: "",
       title_zh: `${nameZh}限时领取`,
       title_en: `${nameEn} Limited-Time Claim`,
-      summary_zh: `无需兑换码，完成人机验证即可直接领取「${nameZh}」纪念勋章，同一网络限领一份。`,
-      summary_en: `No code needed — pass the human check and claim your ${nameEn} badge directly, one per network.`,
+      summary_zh: `完成人机验证即可直接领取「${nameZh}」纪念勋章，同一网络限领一份。`,
+      summary_en: `Pass the human check and claim your ${nameEn} badge directly, one per network.`,
       expires_at: claim.until,
       claim: true,
     });
