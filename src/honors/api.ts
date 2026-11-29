@@ -30,6 +30,12 @@ export interface HonorsEnv {
   TURNSTILE_SITEKEY?: string;
   /** Comma-separated allowed hostnames returned by Turnstile siteverify (production must omit localhost). */
   TURNSTILE_HOSTNAMES?: string;
+  /** Badge id that may be self-claimed without a code. Empty disables self-service. */
+  SELF_CLAIM_BADGE?: string;
+  /** Max number of self-claims for that badge (empty/0 = unlimited). */
+  SELF_CLAIM_CAP?: string;
+  /** Unix seconds after which the claim window closes (empty = no window). Codes already issued stay redeemable. */
+  SELF_CLAIM_UNTIL?: string;
 }
 
 export interface ExecutionContextLike {
@@ -598,6 +604,66 @@ async function notifyPrivateReviewIssue(
   }
 }
 
+/**
+ * Fold text the way every wordlist comparison works: lowercase, invisible and
+ * bidi control characters removed, whitespace removed. The private sync
+ * workflow folds the terms it loads with the same rule, so a term cannot match
+ * on one side and fail on the other (for example a zero-width character typed
+ * into the middle of a word).
+ */
+function foldForModeration(value: unknown): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(CONTROL_OR_INVISIBLE_RE, "")
+    .replace(/\s+/g, "");
+}
+
+interface NameModeration {
+  /** A `hard` term matched: the name is refused at the door. */
+  hard: boolean;
+  /** Any term matched (hard or soft): the holder is flagged for human review. */
+  flagged: boolean;
+}
+
+/**
+ * Match a display name against the private D1 wordlist. `hard` terms reject,
+ * `soft` terms only flag. A database whose wordlist table does not exist yet
+ * (migration not applied) answers "nothing matched" and is logged, so redeem
+ * keeps working.
+ */
+async function moderateDisplayName(db: D1DatabaseLike, displayName: string): Promise<NameModeration> {
+  try {
+    const termRows = await db.prepare("SELECT term, kind FROM honors_blocked_terms").all<{
+      term: string;
+      kind: string;
+    }>();
+    const folded = foldForModeration(displayName);
+    let hard = false;
+    let flagged = false;
+    for (const row of termRows.results) {
+      const term = foldForModeration(row.term);
+      if (!term || !folded.includes(term)) continue;
+      flagged = true;
+      // The column defaults to 'hard'; only an explicit 'soft' merely flags.
+      if (String(row.kind || "hard").trim().toLowerCase() !== "soft") hard = true;
+    }
+    return { hard, flagged };
+  } catch (exc) {
+    console.error("[honors] wordlist unavailable while checking a display name", exc);
+    return { hard: false, flagged: false };
+  }
+}
+
+/** Whether self-service claim is open right now, for the redeem page. */
+function selfClaimStatus(env: HonorsEnv): { badge_id: string; open: boolean } {
+  const badgeId = (env.SELF_CLAIM_BADGE || "").trim();
+  if (!BADGE_ID_RE.test(badgeId)) return { badge_id: "", open: false };
+  const untilRaw = (env.SELF_CLAIM_UNTIL || "").trim();
+  const until = untilRaw && Number.isFinite(Number(untilRaw)) ? Number(untilRaw) : null;
+  const open = until === null || Math.floor(Date.now() / 1000) <= until;
+  return { badge_id: badgeId, open };
+}
+
 async function handleRedeem(
   request: Request,
   env: HonorsEnv,
@@ -629,6 +695,15 @@ async function handleRedeem(
     return jsonResponse({ ok: false, code: nameCheck.code, error: nameCheck.error }, 400);
   }
   const displayName = nameCheck.value;
+  // The private wordlist is the second gate: a `hard` term refuses the name
+  // here, a `soft` one only flags the holder for review further below.
+  const moderation = await moderateDisplayName(env.HONORS_DB, displayName);
+  if (moderation.hard) {
+    return jsonResponse(
+      { ok: false, code: "name_not_allowed", error: "This display name cannot be used. Please choose another." },
+      400,
+    );
+  }
 
   const isPublic = body.is_public === false ? 0 : 1;
   const existingToken = typeof body.existing_token === "string" ? body.existing_token.trim() : "";
@@ -648,6 +723,7 @@ async function handleRedeem(
   const maxUses = codeRow.max_uses === undefined || codeRow.max_uses === null ? 1 : Number(codeRow.max_uses);
   const usedCount = Number(codeRow.used_count || 0);
   const isMultiUse = maxUses !== 1;
+  const selfClaimBatch = codeRow.batch === "self_claim";
 
   if (codeRow.expires_at && now > Number(codeRow.expires_at)) {
     return jsonResponse(
@@ -817,7 +893,7 @@ async function handleRedeem(
       shouldNotifyReview = false;
     } else {
       wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
-      shouldNotifyReview = wallStatus === "pending";
+      shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
     }
 
     const consumed = await consumeCode(finalHolderId);
@@ -843,7 +919,7 @@ async function handleRedeem(
     // Multi-use campaign codes never enqueue public wall review issues.
     const effectivePublic = isMultiUse ? 0 : isPublic;
     wallStatus = effectivePublic === 1 ? "pending" : "private";
-    shouldNotifyReview = wallStatus === "pending";
+    shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
 
     const tempId = `TMP-${crypto.randomUUID().slice(0, 12)}`;
     const insertRes = await env.HONORS_DB.prepare(
@@ -871,6 +947,16 @@ async function handleRedeem(
         409,
       );
     }
+  }
+
+  // Store the moderation result computed at the door. Best effort on purpose:
+  // a pre-migration database (no `flagged` column) must never break redeem.
+  try {
+    await env.HONORS_DB.prepare("UPDATE badge_holders SET flagged = ? WHERE holder_id = ?")
+      .bind(moderation.flagged ? 1 : 0, finalHolderId)
+      .run();
+  } catch {
+    // column absent before migration; ignore.
   }
 
   const editions = await ensureHolderEditions(env.HONORS_DB, finalHolderId, finalBadges, now);
@@ -1048,7 +1134,7 @@ async function handleHonorsWall(
   );
   if (!env.HONORS_DB) {
     return jsonResponse(
-      { ok: true, page, limit, total: 0, items: [], counters: {}, campaigns: [], catalog: catalogWithImages, revoked: [] },
+      { ok: true, page, limit, total: 0, items: [], counters: {}, campaigns: [], catalog: catalogWithImages, revoked: [], self_claim: selfClaimStatus(env) },
       200,
       { "Cache-Control": "public, max-age=60" },
     );
@@ -1244,7 +1330,7 @@ async function handleHonorsWall(
     : "public, max-age=0, s-maxage=60";
 
   const response = jsonResponse(
-    { ok: true, page, limit, total, items, counters, campaigns, catalog: catalogWithImages, revoked },
+    { ok: true, page, limit, total, items, counters, campaigns, catalog: catalogWithImages, revoked, self_claim: selfClaimStatus(env) },
     200,
     { "Cache-Control": cacheHeader },
   );
@@ -1627,6 +1713,112 @@ async function handleSubmitWork(request: Request, env: HonorsEnv): Promise<Respo
   return jsonResponse({ ok: true }, 201);
 }
 
+function randomCode(len: number): string {
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < len; i += 1) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  return out;
+}
+
+async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Response> {
+  if (!env.HONORS_DB) {
+    return jsonResponse({ ok: false, error: "Honors issuer is not configured." }, 503);
+  }
+  const badgeId = (env.SELF_CLAIM_BADGE || "").trim();
+  if (!BADGE_ID_RE.test(badgeId)) {
+    return jsonResponse({ ok: false, code: "claim_disabled", error: "Self-service claim is not open." }, 403);
+  }
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await request.json();
+    if (!parsed || typeof parsed !== "object") throw new Error("not object");
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid JSON body." }, 400);
+  }
+  const gate = await requireTurnstile(request, body, env);
+  if (gate) return gate;
+
+  const now = Math.floor(Date.now() / 1000);
+  const untilRaw = (env.SELF_CLAIM_UNTIL || "").trim();
+  const until = untilRaw && Number.isFinite(Number(untilRaw)) ? Number(untilRaw) : null;
+  if (until !== null && now > until) {
+    return jsonResponse({ ok: false, code: "claim_closed", error: "This claim has closed." }, 410);
+  }
+  // 0 means "no cap". The cap counts claims, not redemptions: an issued code
+  // that was never redeemed still used up one of the slots.
+  const capRaw = (env.SELF_CLAIM_CAP || "").trim();
+  const parsedCap = capRaw && Number.isFinite(Number(capRaw)) ? Math.floor(Number(capRaw)) : 0;
+  const cap = Math.max(0, parsedCap);
+
+  const clientIp =
+    (request.headers.get("CF-Connecting-IP") || "").trim() ||
+    ((request.headers.get("X-Forwarded-For") || "").split(",")[0] || "").trim() ||
+    "unknown";
+  const claimantHash = await sha256Hex(`self-claim:${clientIp}`);
+
+  // A friendly pre-check for the common case. The batch below enforces both
+  // rules again inside one transaction, so two simultaneous requests can
+  // neither both claim for one address nor take the last slot twice.
+  const existing = await env.HONORS_DB.prepare(
+    "SELECT 1 FROM honors_self_claims WHERE claimant_hash = ? AND badge_id = ? LIMIT 1",
+  )
+    .bind(claimantHash, badgeId)
+    .first();
+  if (existing) {
+    return jsonResponse(
+      { ok: false, code: "already_claimed", error: "You have already claimed; please use the code you received." },
+      409,
+    );
+  }
+
+  // The window only closes *claiming*: a code that was already issued stays
+  // redeemable, so no `expires_at` is written here.
+  const code = `DF-${randomCode(16)}`;
+  // A claim row's `created_at` carries a per-request stamp (microsecond
+  // resolution, random sub-second part) instead of whole seconds: statement 2
+  // below has to address exactly the row statement 1 inserted in *this* batch,
+  // never an earlier claim by the same person that shares the same second.
+  const claimStamp = now * 1_000_000 + Math.floor(Math.random() * 1_000_000);
+  const codeHash = await sha256Hex(code);
+  try {
+    const [claimResult, codeResult] = await env.HONORS_DB.batch([
+      // 1. Record the claim, but only while the badge is under its cap. The
+      //    (claimant_hash, badge_id) primary key is the per-person lock.
+      env.HONORS_DB.prepare(
+        "INSERT INTO honors_self_claims (claimant_hash, badge_id, created_at) " +
+          "SELECT ?, ?, ? WHERE ? = 0 OR (SELECT COUNT(*) FROM honors_self_claims WHERE badge_id = ?) < ?",
+      ).bind(claimantHash, badgeId, claimStamp, cap, badgeId, cap),
+      // 2. Mint the personal code, and only if step 1 really recorded the
+      //    claim. Either both rows exist afterwards or neither does, so a
+      //    lost race never leaves an orphan code behind.
+      env.HONORS_DB.prepare(
+        "INSERT INTO redemption_codes (code_hash, badge_ids_json, batch, status, created_at, max_uses, used_count) " +
+          "SELECT ?, ?, 'self_claim', 'unused', ?, 1, 0 " +
+          "WHERE EXISTS (SELECT 1 FROM honors_self_claims WHERE claimant_hash = ? AND badge_id = ? AND created_at = ?)",
+      ).bind(codeHash, JSON.stringify([badgeId]), now, claimantHash, badgeId, claimStamp),
+    ]);
+    if (Number(claimResult?.meta?.changes || 0) !== 1 || Number(codeResult?.meta?.changes || 0) !== 1) {
+      return jsonResponse(
+        { ok: false, code: "claim_full", error: "All available claims have been taken." },
+        409,
+      );
+    }
+  } catch (exc) {
+    const message = exc instanceof Error ? exc.message : String(exc);
+    if (/UNIQUE constraint failed/i.test(message) && /honors_self_claims/i.test(message)) {
+      return jsonResponse(
+        { ok: false, code: "already_claimed", error: "You have already claimed; please use the code you received." },
+        409,
+      );
+    }
+    console.error("[honors] self-claim could not issue a code", exc);
+    return jsonResponse({ ok: false, code: "claim_failed", error: "Could not issue a code right now." }, 500);
+  }
+  return jsonResponse({ ok: true, code });
+}
+
 async function handleBadgeImage(id: string, env: HonorsEnv): Promise<Response> {
   if (!BADGE_ID_RE.test(id)) return new Response("Not found", { status: 404 });
   const catalog = await loadCatalog(env);
@@ -1656,6 +1848,9 @@ export async function handleHonorsApi(
   const badgeImage = /^\/badges\/([a-z0-9][a-z0-9_-]{0,47})\.svg$/.exec(pathname);
   if (request.method === "GET" && badgeImage) {
     return handleBadgeImage(badgeImage[1], env);
+  }
+  if (request.method === "POST" && pathname === "/api/claim") {
+    return handleSelfClaim(request, env);
   }
 
   if (request.method === "GET" && pathname === "/api/health") {
