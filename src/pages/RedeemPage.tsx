@@ -75,6 +75,8 @@ const copy = {
     namePlaceholder: "输入你希望展示的昵称（1~20 字）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
+    campaignWallNote:
+      "这是活动公开码：奖章会进入你的陈列柜，但不会展示在社区荣誉墙（活动码不做实名展示）。",
     pendingNotice:
       "你的公开署名已提交审核，审核通过后将展示在社区荣誉墙；现在即可复制上方领取码回客户端点亮。",
     mergeToggle: "我已有勋章，把新勋章合并进去",
@@ -149,6 +151,8 @@ const copy = {
     publicLabel: "Display my name on the community honors wall",
     publicHint:
       "You will receive your badge code right away; public wall entries appear after review.",
+    campaignWallNote:
+      "This is a public activity code: the badge goes to your showcase but will not appear on the community honors wall (activity codes are not listed by name).",
     pendingNotice:
       "Your public wall entry is pending review. You can copy your badge code and unlock it in DiceFrame right now.",
     mergeToggle: "I already have badges — merge this one in",
@@ -353,6 +357,15 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     setError("");
   }
 
+  const isCampaignCode = useMemo(
+    () =>
+      code.trim() !== "" &&
+      campaigns.some(
+        (campaign) => campaign.code.toUpperCase() === code.trim().toUpperCase(),
+      ),
+    [campaigns, code],
+  );
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -380,7 +393,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
           ? {
               code: cleanedCode,
               display_name: displayName.trim(),
-              is_public: isPublic,
+              is_public: isCampaignCode ? false : isPublic,
               existing_token: showMerge ? existingToken.trim() : "",
               turnstile_token: turnstileToken,
             }
@@ -639,18 +652,24 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#d6e5e7] bg-[#f5fafa] p-3.5">
-                    <input
-                      type="checkbox"
-                      checked={isPublic}
-                      onChange={(e) => setIsPublic(e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-[#0f2438]"
-                    />
-                    <span className="space-y-0.5 text-sm">
-                      <span className="block font-semibold text-[#0b1826]">{t.publicLabel}</span>
-                      <span className="block text-xs text-[#465f6b]">{t.publicHint}</span>
-                    </span>
-                  </label>
+                  {isCampaignCode ? (
+                    <div className="rounded-xl border border-[#e6dcc0] bg-[#fbf7ea] p-3.5 text-xs leading-relaxed text-[#7a5f1f]">
+                      {t.campaignWallNote}
+                    </div>
+                  ) : (
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#d6e5e7] bg-[#f5fafa] p-3.5">
+                      <input
+                        type="checkbox"
+                        checked={isPublic}
+                        onChange={(e) => setIsPublic(e.target.checked)}
+                        className="mt-1 h-4 w-4 accent-[#0f2438]"
+                      />
+                      <span className="space-y-0.5 text-sm">
+                        <span className="block font-semibold text-[#0b1826]">{t.publicLabel}</span>
+                        <span className="block text-xs text-[#465f6b]">{t.publicHint}</span>
+                      </span>
+                    </label>
+                  )}
 
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
