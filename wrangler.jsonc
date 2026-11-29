@@ -33,7 +33,10 @@
     {
       "binding": "HONORS_DB",
       "database_name": "diceframe-honors",
-      "database_id": "dc394933-bb4b-46ed-8956-8b81ddb65f55"
+      "database_id": "dc394933-bb4b-46ed-8956-8b81ddb65f55",
+      // Schema changes for an existing database live here and are applied with
+      // `wrangler d1 migrations apply` (see workers/honors/README.md).
+      "migrations_dir": "workers/honors/migrations"
     }
   ],
   "observability": {
