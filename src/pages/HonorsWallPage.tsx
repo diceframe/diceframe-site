@@ -9,10 +9,16 @@ import {
   pickBadgeField,
   redeemCodeUrl,
   redeemPath,
+  resolveCampaignBadgeIds,
   type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
+import {
+  dismissCampaign,
+  isCampaignClaimed,
+  readCampaignClaimState,
+} from "~/honors/campaignState";
 
 interface WallHolder {
   id: string;
@@ -80,6 +86,14 @@ const copy = {
     campaignBadge: "全服活动开放中",
     campaignCodeLabel: "公开兑换码",
     campaignClaimCta: "一键领取 →",
+    campaignClaimAll: (n: number) => `一键领取（${n} 枚）→`,
+    campaignClaimFree: "免费领取 →",
+    campaignClaimed: "已领取",
+    campaignClaimTitle: (code: string) => `免费领取 · 公开兑换码 ${code}`,
+    campaignClaimedTitle: (code: string) => `本机已领取 · 公开兑换码 ${code}`,
+    campaignDismiss: "不再显示此活动",
+    campaignPrev: "上一个活动",
+    campaignNext: "下一个活动",
     categories: {
       milestone: "启航与活动",
       creation: "创作与战报",
@@ -117,6 +131,14 @@ const copy = {
     campaignBadge: "Live Community Event",
     campaignCodeLabel: "Public Code",
     campaignClaimCta: "Claim Now →",
+    campaignClaimAll: (n: number) => `Claim All (${n}) →`,
+    campaignClaimFree: "Claim Free →",
+    campaignClaimed: "Claimed",
+    campaignClaimTitle: (code: string) => `Claim for free · public code ${code}`,
+    campaignClaimedTitle: (code: string) => `Claimed on this device · public code ${code}`,
+    campaignDismiss: "Don't show this event again",
+    campaignPrev: "Previous event",
+    campaignNext: "Next event",
     categories: {
       milestone: "Milestones & Events",
       creation: "Creations & Stories",
@@ -147,8 +169,132 @@ function MiniBadgeGlyph({ badge }: { badge: SiteBadgeDefinition }) {
   );
 }
 
+const CAMPAIGN_GLYPH_LIMIT = 3;
+
+/** Up to three campaign badges overlapped like a hand of cards, with a `+N` mark for the rest. */
+function CampaignGlyphStack({
+  badgeIds,
+  catalogMap,
+}: {
+  badgeIds: string[];
+  catalogMap: Map<string, SiteBadgeDefinition>;
+}) {
+  const badges = badgeIds
+    .map((badgeId) => catalogMap.get(badgeId))
+    .filter((badge): badge is SiteBadgeDefinition => Boolean(badge));
+  if (badges.length === 0) return null;
+  if (badges.length === 1) return <MiniBadgeGlyph badge={badges[0]} />;
+  const shown = badges.slice(0, CAMPAIGN_GLYPH_LIMIT);
+  const rest = badgeIds.length - shown.length;
+  return (
+    <span className="relative shrink-0" aria-hidden="true">
+      <span className="flex -space-x-4">
+        {shown.map((badge) => (
+          <span key={badge.id} className="rounded-full bg-[#0c1b2c] ring-2 ring-[#0c1b2c]">
+            <MiniBadgeGlyph badge={badge} />
+          </span>
+        ))}
+      </span>
+      {rest > 0 && (
+        <span className="absolute -bottom-1 -right-2 rounded-full bg-[#e3be68] px-1.5 text-[10px] font-bold leading-4 text-[#0b1826]">
+          +{rest}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const GIFT_ICON = (
+  <svg
+    viewBox="0 0 24 24"
+    className="h-3 w-3"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3" y="8" width="18" height="4" rx="1" />
+    <path d="M12 8v13" />
+    <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+    <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+  </svg>
+);
+
+/**
+ * Claim-entry classes keyed by the card's own width (container queries, measured on the
+ * card's content box). Below the full width the entry collapses to an icon and a listed
+ * badge yields its "Honors Wall" pill to make room; English names run longer, so English
+ * cards switch to the full label later.
+ */
+const CLAIM_CLASSES = {
+  zh: {
+    pill: "px-1 @min-[335px]:px-2",
+    icon: "@min-[335px]:hidden",
+    label: "hidden @min-[335px]:inline",
+    mode: "hidden @min-[335px]:inline",
+  },
+  en: {
+    pill: "px-1 @min-[365px]:px-2",
+    icon: "@min-[365px]:hidden",
+    label: "hidden @min-[365px]:inline",
+    mode: "hidden @min-[365px]:inline",
+  },
+} as const;
+
+/**
+ * A claim entry that narrows with its card: the full label on wide cards, a gift mark on
+ * narrow ones. The codex header only wraps on very narrow cards, so the pill can grow its
+ * card only where the name alone already wraps.
+ */
+function CampaignClaimPill({
+  claimed,
+  href,
+  title,
+  label,
+  classes,
+}: {
+  claimed: boolean;
+  href: string | undefined;
+  title: string;
+  label: string;
+  classes: (typeof CLAIM_CLASSES)[SiteLanguage];
+}) {
+  const classNames = `inline-flex items-center gap-1 whitespace-nowrap rounded-full border py-0.5 text-[11px] font-semibold ${classes.pill} ${
+    claimed
+      ? "border-[#c7dadd] bg-[#eef5f6] font-medium text-[#5d7783]"
+      : "border-[#d7b35b] bg-[#fdf6e3] text-[#7a5410] transition hover:bg-[#f8ecc9]"
+  }`;
+  const content = (
+    <>
+      <span className={classes.icon}>{claimed ? "✓" : GIFT_ICON}</span>
+      <span className={classes.label}>{label}</span>
+    </>
+  );
+  if (href) {
+    return (
+      <a
+        href={href}
+        title={title}
+        aria-label={label}
+        onClick={(e) => e.stopPropagation()}
+        className={classNames}
+      >
+        {content}
+      </a>
+    );
+  }
+  return (
+    <span title={title} className={classNames}>
+      {content}
+    </span>
+  );
+}
+
 export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   const t = copy[language];
+  const claimClasses = CLAIM_CLASSES[language];
   const otherLanguage: SiteLanguage = language === "en" ? "zh" : "en";
 
   const [badgeFilter, setBadgeFilter] = useState("");
@@ -162,6 +308,10 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   const [sortMode, setSortMode] = useState<"newest" | "most">("newest");
   const [selectedHolder, setSelectedHolder] = useState<WallHolder | null>(null);
   const [page, setPage] = useState(1);
+  // Claims and dismissals live in localStorage. The first render has no wall data yet,
+  // so the server-rendered markup never depends on them.
+  const [claimState, setClaimState] = useState(readCampaignClaimState);
+  const [campaignIndex, setCampaignIndex] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -210,14 +360,44 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
   const catalog = useMemo(() => data?.catalog ?? [], [data]);
   const campaigns = useMemo(() => data?.campaigns ?? [], [data]);
-  const campaignByBadge = useMemo(
-    () => new Map(campaigns.map((c) => [c.badge_id, c])),
-    [campaigns],
-  );
   const catalogMap = useMemo(
     () => new Map(catalog.map((item) => [item.id, item])),
     [catalog],
   );
+  // Every badge a multi-badge campaign awards points back to that campaign.
+  const campaignByBadge = useMemo(() => {
+    const byBadge = new Map<string, PublicCampaign>();
+    for (const campaign of campaigns) {
+      for (const badgeId of resolveCampaignBadgeIds(campaign)) {
+        if (!byBadge.has(badgeId)) byBadge.set(badgeId, campaign);
+      }
+    }
+    return byBadge;
+  }, [campaigns]);
+  // Claimed on this device or closed by the user: the banner stays out of the way.
+  const visibleCampaigns = useMemo(
+    () =>
+      campaigns.filter(
+        (campaign) =>
+          !isCampaignClaimed(campaign, claimState) &&
+          !claimState.dismissedSlugs.has(campaign.slug),
+      ),
+    [campaigns, claimState],
+  );
+  // One banner at most; several live campaigns take turns on it.
+  const activeCampaignIndex = Math.min(campaignIndex, Math.max(0, visibleCampaigns.length - 1));
+  const activeCampaign = visibleCampaigns[activeCampaignIndex];
+  const activeCampaignBadgeIds = activeCampaign ? resolveCampaignBadgeIds(activeCampaign) : [];
+  const activeCampaignTitle = activeCampaign
+    ? language === "en"
+      ? activeCampaign.title_en || activeCampaign.title_zh
+      : activeCampaign.title_zh || activeCampaign.title_en
+    : "";
+  const activeCampaignSummary = activeCampaign
+    ? language === "en"
+      ? activeCampaign.summary_en || activeCampaign.summary_zh
+      : activeCampaign.summary_zh || activeCampaign.summary_en
+    : "";
   const listedBadges = useMemo(
     () => catalog.filter((item) => item.wall_mode !== "counter"),
     [catalog],
@@ -294,55 +474,98 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
 
         {/* 主体区域位于浅青白纸面 (--paper-pale)，全程采用高对比度深墨色排版 */}
         <section className="page-shell space-y-10 pb-20 pt-10 text-[#0f1f2e]">
-          {/* 0. 全服公开纪念活动公告条（由 D1 honors_campaigns 动态控制） */}
-          {campaigns.length > 0 && (
-            <div className="space-y-3">
-              {campaigns.map((campaign) => {
-                const badgeDef = catalogMap.get(campaign.badge_id);
-                const title = language === "en" ? campaign.title_en || campaign.title_zh : campaign.title_zh || campaign.title_en;
-                const summary = language === "en" ? campaign.summary_en || campaign.summary_zh : campaign.summary_zh || campaign.summary_en;
-                return (
-                  <div
-                    key={campaign.slug}
-                    className="flex flex-col gap-3 rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-5 py-4 text-[#edf5f7] shadow-md sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5 sm:flex-1">
-                      {badgeDef && <MiniBadgeGlyph badge={badgeDef} />}
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
-                            {t.campaignBadge}
-                          </span>
-                          <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2.5 py-0.5 text-[11px] text-[#9ec4d0]">
-                            {formatCampaignExpiry(campaign.expires_at, language)}
-                          </span>
-                        </div>
-                        <div className="font-[var(--font-title)] text-base font-semibold text-[#fff7e2]">
-                          {title}
-                        </div>
-                        {summary && (
-                          <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">{summary}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
-                      <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
-                        <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
-                        <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
-                          {campaign.code}
-                        </span>
-                      </div>
-                      <a
-                        href={redeemCodeUrl(language, campaign.code)}
-                        className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+          {/* 0. 全服公开纪念活动公告条：至多一条高度，多个活动轮换展示（由 D1 honors_campaigns 动态控制） */}
+          {activeCampaign && (
+            <div className="rounded-2xl border border-[#b68d3a]/60 bg-[#0c1b2c] px-5 py-4 text-[#edf5f7] shadow-md">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-[#e3be68]/50 bg-[#e3be68]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#f7dc92]">
+                  {t.campaignBadge}
+                </span>
+                <span className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2.5 py-0.5 text-[11px] text-[#9ec4d0]">
+                  {formatCampaignExpiry(activeCampaign.expires_at, language)}
+                </span>
+                <span className="ml-auto flex items-center gap-1">
+                  {visibleCampaigns.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={t.campaignPrev}
+                        title={t.campaignPrev}
+                        disabled={activeCampaignIndex === 0}
+                        onClick={() => setCampaignIndex(Math.max(0, activeCampaignIndex - 1))}
+                        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#2d4c63] bg-[#14293d] text-sm leading-none text-[#cfe3ea] transition hover:bg-[#1b3550] disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {t.campaignClaimCta}
-                      </a>
+                        ‹
+                      </button>
+                      <span className="font-mono text-[11px] tabular-nums text-[#9ec4d0]">
+                        {activeCampaignIndex + 1} / {visibleCampaigns.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t.campaignNext}
+                        title={t.campaignNext}
+                        disabled={activeCampaignIndex >= visibleCampaigns.length - 1}
+                        onClick={() => setCampaignIndex(Math.min(visibleCampaigns.length - 1, activeCampaignIndex + 1))}
+                        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#2d4c63] bg-[#14293d] text-sm leading-none text-[#cfe3ea] transition hover:bg-[#1b3550] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        ›
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={t.campaignDismiss}
+                    title={t.campaignDismiss}
+                    onClick={() => setClaimState(dismissCampaign(activeCampaign.slug))}
+                    className="ml-1 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-base leading-none text-[#9ec4d0] transition hover:bg-white/10 hover:text-white"
+                  >
+                    ×
+                  </button>
+                </span>
+              </div>
+
+              <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 items-center gap-3.5 sm:flex-1">
+                  <CampaignGlyphStack badgeIds={activeCampaignBadgeIds} catalogMap={catalogMap} />
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-[var(--font-title)] text-base font-semibold text-[#fff7e2]">
+                      {activeCampaignTitle}
                     </div>
+                    {activeCampaignSummary && (
+                      <p className="m-0 text-xs leading-relaxed text-[#b9d0d8]">{activeCampaignSummary}</p>
+                    )}
+                    {activeCampaignBadgeIds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeCampaignBadgeIds.map((badgeId) => (
+                          <span
+                            key={badgeId}
+                            className="rounded-full border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] text-[#cfe3ea]"
+                          >
+                            {badgeLabel(catalogMap.get(badgeId), language, badgeId)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                );
-              })}
+                </div>
+
+                <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+                  <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
+                    <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
+                    <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
+                      {activeCampaign.code}
+                    </span>
+                  </div>
+                  <a
+                    href={redeemCodeUrl(language, activeCampaign.code)}
+                    className="inline-flex items-center rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+                  >
+                    {activeCampaignBadgeIds.length > 1
+                      ? t.campaignClaimAll(activeCampaignBadgeIds.length)
+                      : t.campaignClaimCta}
+                  </a>
+                </div>
+              </div>
             </div>
           )}
 
@@ -402,6 +625,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   const obtain = pickBadgeField(badge.obtain_hint, language);
                   const countVal = data?.counters?.[badge.id] ?? 0;
                   const liveCampaign = campaignByBadge.get(badge.id);
+                  const liveCampaignClaimed = liveCampaign
+                    ? isCampaignClaimed(liveCampaign, claimState)
+                    : false;
 
                   return (
                     <article
@@ -411,7 +637,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         setBadgeFilter((prev) => (prev === badge.id ? "" : badge.id));
                         setPage(1);
                       }}
-                      className={`flex gap-3.5 rounded-xl border p-4 shadow-xs transition ${
+                      className={`flex gap-3.5 rounded-xl border p-4 shadow-xs transition @container ${
                         isCounter ? "cursor-default" : "cursor-pointer"
                       } ${
                         isActive
@@ -421,12 +647,40 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                     >
                       <MiniBadgeGlyph badge={badge} />
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <strong className="font-[var(--font-title)] text-base font-semibold text-[#0b1826]">
+                        {/* 标题行只在极窄卡片上换行：领取入口随卡片收窄，不会把卡片撑高 */}
+                        <div className="flex flex-wrap items-center gap-1.5 @min-[268px]:flex-nowrap">
+                          <strong className="min-w-0 font-[var(--font-title)] text-base font-semibold text-[#0b1826] @min-[268px]:truncate">
                             {badgeLabel(badge, language, badge.id)}
                           </strong>
-                          <span className="rounded-full border border-[#c7dbde] bg-[#f2f8f8] px-2 py-0.5 text-[11px] font-medium text-[#314a56]">
-                            {isCounter ? t.counterLit(countVal) : t.modeListed}
+                          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                            <span
+                              className={`rounded-full border border-[#c7dbde] bg-[#f2f8f8] px-2 py-0.5 text-[11px] font-medium text-[#314a56] ${
+                                liveCampaign && !isCounter ? claimClasses.mode : ""
+                              }`}
+                            >
+                              {isCounter ? t.counterLit(countVal) : t.modeListed}
+                            </span>
+                            {liveCampaign && (
+                              <CampaignClaimPill
+                                claimed={liveCampaignClaimed}
+                                href={
+                                  liveCampaignClaimed
+                                    ? undefined
+                                    : redeemCodeUrl(language, liveCampaign.code)
+                                }
+                                title={
+                                  liveCampaignClaimed
+                                    ? t.campaignClaimedTitle(liveCampaign.code)
+                                    : t.campaignClaimTitle(liveCampaign.code)
+                                }
+                                label={
+                                  liveCampaignClaimed
+                                    ? `✓ ${t.campaignClaimed}`
+                                    : t.campaignClaimFree
+                                }
+                                classes={claimClasses}
+                              />
+                            )}
                           </span>
                         </div>
                         {desc && (
@@ -439,22 +693,6 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             <span className="font-semibold text-[#1d616b]">{t.obtainLabel}：</span>
                             {obtain}
                           </p>
-                        )}
-                        {liveCampaign && (
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dec485] bg-[#fdf7e7] px-2.5 py-1.5 text-[11px]"
-                          >
-                            <span className="font-mono font-semibold text-[#6e4b0e]">
-                              {liveCampaign.code}
-                            </span>
-                            <a
-                              href={redeemCodeUrl(language, liveCampaign.code)}
-                              className="font-semibold text-[#175761] underline decoration-[#175761]/40 underline-offset-2 hover:text-[#0b1826]"
-                            >
-                              {t.campaignClaimCta}
-                            </a>
-                          </div>
                         )}
                       </div>
                     </article>

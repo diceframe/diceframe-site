@@ -1182,6 +1182,8 @@ async function handleHonorsWall(
   const campaigns = (campaignsRes.results || []).map((c) => ({
     slug: c.slug,
     badge_id: c.badge_id,
+    // A multi-badge campaign keeps its ids comma-joined in D1; the array is the normalized form.
+    badge_ids: c.badge_id.split(",").map((id) => id.trim()).filter(Boolean),
     code: c.code,
     title_zh: c.title_zh,
     title_en: c.title_en,
