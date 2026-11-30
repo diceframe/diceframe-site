@@ -11,17 +11,22 @@ import {
 } from "~/config/honors";
 import type { SiteLanguage } from "~/config/site";
 import {
+  clearPendingRedeem,
   dismissCampaign,
+  fingerprintRedeemCode,
   isCampaignClaimed,
   pruneClaimedCampaignCodes,
   readCampaignClaimState,
   readOrCreateSelfClaimSecret,
+  readPendingRedeem,
   readSavedPlaque,
   rememberClaimedCampaignCode,
+  writePendingRedeem,
   writeSavedPlaque,
   writeSelfClaimSecret,
   type SavedPlaque,
 } from "~/honors/campaignState";
+import { displayedPrivacy, privacySubmission } from "~/honors/privacy";
 import { TurnstileWidget } from "~/components/honors/TurnstileWidget";
 
 /** Campaign rows shown before the strip folds the rest away. */
@@ -344,11 +349,13 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [mode, setMode] = useState<"redeem" | "recover">("redeem");
   const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
-  // null = "no explicit choice": fresh plaques default public, merges keep the
-  // server-side value so an old cache can never silently publish a private plaque.
-  const [publicChoice, setPublicChoice] = useState<boolean | null>(null);
-  const isPublic = publicChoice ?? true;
-  const [redeemId, setRedeemId] = useState(() => newRedeemId());
+  // Display state and explicit choice are separate: a cached server value must
+  // never be submitted as if the holder had just chosen it. Only a checkbox
+  // interaction sets `publicOverride`; a submission without one omits
+  // `is_public` so the server keeps the plaque's current privacy.
+  const [savedPrivacy, setSavedPrivacy] = useState<boolean | null>(null);
+  const [publicOverride, setPublicOverride] = useState<boolean | null>(null);
+  const isPublic = displayedPrivacy(publicOverride, savedPrivacy);
   const [showMerge, setShowMerge] = useState(false);
   const [showMergeHelp, setShowMergeHelp] = useState(false);
   const [existingToken, setExistingToken] = useState("");
@@ -404,9 +411,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       setExistingToken(saved.token);
       setShowMerge(true);
       setDisplayName((prev) => prev || saved.name);
-      // Restore the privacy the server last reported; a legacy cache has none,
-      // and then the merge simply leaves the server-side value alone.
-      setPublicChoice(typeof saved.is_public === "boolean" ? saved.is_public : null);
+      // Cache is display state only; it never becomes an explicit submission.
+      setSavedPrivacy(typeof saved.is_public === "boolean" ? saved.is_public : null);
+      setPublicOverride(null);
     }
     let active = true;
     fetch(`${HONORS_API_BASE}/api/honors?page=1&limit=1`)
@@ -462,8 +469,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   function fillCode(nextCode: string): void {
     setCode(nextCode);
     setError("");
-    // A different code is a different operation; never replay the old one.
-    setRedeemId(newRedeemId());
   }
 
   const isCampaignCode = useMemo(
@@ -541,6 +546,17 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
 
     setBusy(true);
     try {
+      let operationId = "";
+      if (mode === "redeem") {
+        // Persist the operation id keyed by a hash of the code before sending:
+        // if the response is lost and the page is refreshed, submitting the
+        // same code resumes the same server operation instead of consuming a
+        // second time. Only the hash of the code is stored, never the code.
+        const fingerprint = await fingerprintRedeemCode(cleanedCode);
+        const pending = fingerprint ? readPendingRedeem() : null;
+        operationId = pending && pending.code_hash === fingerprint ? pending.id : newRedeemId();
+        if (fingerprint) writePendingRedeem(operationId, fingerprint);
+      }
       const endpoint = mode === "redeem" ? "/api/redeem" : "/api/recover";
       const payload =
         mode === "redeem"
@@ -549,9 +565,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
               display_name: displayName.trim(),
               // Omit unless the holder made an explicit choice: the server then
               // keeps a merged plaque's current privacy instead of publishing it.
-              ...(publicChoice === null ? {} : { is_public: publicChoice }),
+              ...privacySubmission(publicOverride),
               existing_token: showMerge ? existingToken.trim() : "",
-              redeem_id: redeemId,
+              redeem_id: operationId,
               turnstile_token: turnstileToken,
             }
           : { code: cleanedCode, turnstile_token: turnstileToken };
@@ -584,7 +600,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       };
       writeSavedPlaque(nextSaved);
       setSavedPlaque(nextSaved);
-      setPublicChoice(data.holder.is_public);
+      setSavedPrivacy(data.holder.is_public);
+      setPublicOverride(null);
+      clearPendingRedeem();
       // Only advertised campaign codes are remembered. A personal code is a
       // bearer credential for the whole plaque and must never enter this list.
       if (isCampaignCode) {
@@ -592,10 +610,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       }
       setExistingToken(data.token);
       setShowMerge(true);
-      setRedeemId(newRedeemId());
     } catch {
-      // Keep the redeem id: the next click replays the same operation instead of
-      // consuming the code twice (or losing it when the response was dropped).
+      // Keep the persisted operation id so a retry (even after a refresh with
+      // the same code) replays the committed plaque instead of consuming twice.
       setError(t.errNetwork);
     } finally {
       setBusy(false);
@@ -820,7 +837,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   value={code}
                   onChange={(e) => {
                     setCode(e.target.value);
-                    setRedeemId(newRedeemId());
                   }}
                   placeholder={t.codePlaceholder}
                   autoComplete="off"
@@ -845,7 +861,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                           setExistingToken("");
                           setDisplayName("");
                           // A separate new plaque starts from the normal default.
-                          setPublicChoice(null);
+                          setSavedPrivacy(null);
+                          setPublicOverride(null);
                         }}
                         className="shrink-0 cursor-pointer rounded border border-[#c8a350] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#6e4b0e] hover:bg-[#faf0d3]"
                       >
@@ -876,7 +893,6 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       value={displayName}
                       onChange={(e) => {
                         setDisplayName(e.target.value);
-                        setRedeemId(newRedeemId());
                       }}
                       placeholder={t.namePlaceholder}
                       className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
@@ -892,13 +908,13 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       <input
                         type="checkbox"
                         checked={isPublic}
-                        onChange={(e) => setPublicChoice(e.target.checked)}
+                        onChange={(e) => setPublicOverride(e.target.checked)}
                         className="mt-1 h-4 w-4 accent-[#0f2438]"
                       />
                       <span className="space-y-0.5 text-sm">
                         <span className="block font-semibold text-[#0b1826]">{t.publicLabel}</span>
                         <span className="block text-xs text-[#465f6b]">{t.publicHint}</span>
-                        {isMerge && publicChoice === null && (
+                        {isMerge && publicOverride === null && (
                           <span className="block text-xs text-[#7a5f1f]">{t.mergePrivacyUnknown}</span>
                         )}
                       </span>
@@ -912,11 +928,14 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                           type="checkbox"
                           checked={showMerge}
                           onChange={(e) => {
-                          const next = e.target.checked;
-                          setShowMerge(next);
-                          if (!next) setPublicChoice(null);
-                          else if (savedPlaque) setPublicChoice(savedPlaque.is_public ?? null);
-                        }}
+                            const next = e.target.checked;
+                            setShowMerge(next);
+                            // Switching the target never carries a stale cache
+                            // or a previous choice into the new selection.
+                            setPublicOverride(null);
+                            if (!next) setSavedPrivacy(null);
+                            else if (savedPlaque) setSavedPrivacy(savedPlaque.is_public ?? null);
+                          }}
                           className="h-3.5 w-3.5 accent-[#0f2438]"
                         />
                         <span>{t.mergeToggle}</span>

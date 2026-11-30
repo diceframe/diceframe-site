@@ -12,7 +12,7 @@
     "build": "vite build && tsc --noEmit",
     "preview": "vite preview",
     "deploy:cloudflare": "npm run verify && wrangler deploy",
-    "test": "npm run build && node --experimental-strip-types --import ./tests/resolve-ts.mjs --test tests/rendered-html.test.mjs tests/honors-api.test.mjs tests/campaign-state.test.mjs",
+    "test": "npm run build && node --experimental-strip-types --import ./tests/resolve-ts.mjs --test tests/rendered-html.test.mjs tests/honors-api.test.mjs tests/honors-sqlite.test.mjs tests/campaign-state.test.mjs",
     "lint": "eslint .",
     "verify": "npm run lint && npm run test"
   },

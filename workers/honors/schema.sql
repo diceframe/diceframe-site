@@ -87,9 +87,11 @@ CREATE TABLE IF NOT EXISTS honors_self_claims (
 -- Idempotent redemption: one row per client-generated operation id. The row,
 -- the consumed code, the plaque change and the new edition rows commit in a
 -- single D1 batch, so a retry can return the same plaque instead of consuming
--- the code twice.
+-- the code twice. `op_token` is a per-attempt nonce that every guarded
+-- statement must match.
 CREATE TABLE IF NOT EXISTS honors_redeem_ops (
   op_id TEXT PRIMARY KEY,
+  op_token TEXT NOT NULL,
   code_hash TEXT NOT NULL,
   holder_id TEXT,
   created_at INTEGER NOT NULL
@@ -106,6 +108,19 @@ CREATE TABLE IF NOT EXISTS honors_claim_secrets (
   code_iv TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (claimant_hash, badge_id)
+);
+
+-- Pending review notifications written in the redemption batch. The row is
+-- deleted only after GitHub accepted the issue, so a replay can retry it.
+CREATE TABLE IF NOT EXISTS honors_review_outbox (
+  op_id TEXT PRIMARY KEY,
+  holder_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  badges_json TEXT NOT NULL,
+  batch TEXT NOT NULL,
+  is_update INTEGER NOT NULL DEFAULT 0,
+  issued_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked

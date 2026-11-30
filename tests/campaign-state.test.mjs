@@ -27,6 +27,10 @@ const storage = new MemoryStorage();
 globalThis.window = { localStorage: storage };
 
 const {
+  clearPendingRedeem,
+  fingerprintRedeemCode,
+  readPendingRedeem,
+  writePendingRedeem,
   readSavedPlaque,
   writeSavedPlaque,
   readCampaignClaimState,
@@ -36,6 +40,7 @@ const {
   writeSelfClaimSecret,
   isCampaignClaimed,
 } = await import("../src/honors/campaignState.ts");
+const { displayedPrivacy, privacySubmission } = await import("../src/honors/privacy.ts");
 
 test("a saved plaque round-trips its privacy state", () => {
   storage.clear();
@@ -81,4 +86,38 @@ test("the self-claim secret is stable per badge and persisted", () => {
   assert.notEqual(readOrCreateSelfClaimSecret("voyage_mark"), first);
   writeSelfClaimSecret("pioneer", "claim-secret-aaaaaaaaaaaaaaaa");
   assert.equal(readOrCreateSelfClaimSecret("pioneer"), "claim-secret-aaaaaaaaaaaaaaaa");
+});
+
+test("a cached privacy value is never submitted without an explicit choice", () => {
+  // The checkbox shows the server's last value for both states...
+  assert.equal(displayedPrivacy(null, true), true);
+  assert.equal(displayedPrivacy(null, false), false);
+  assert.equal(displayedPrivacy(null, null), true);
+  // ...but only an interaction produces an `is_public` field. A stale cached
+  // `true` on this device cannot republish a plaque made private elsewhere.
+  assert.deepEqual(privacySubmission(null), {});
+  assert.deepEqual(privacySubmission(true), { is_public: true });
+  assert.deepEqual(privacySubmission(false), { is_public: false });
+});
+
+test("a pending redeem id is stored without the plaintext code and expires", async () => {
+  storage.clear();
+  const hash = await fingerprintRedeemCode("  df-abc 123 ");
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  // The server normalizes case and whitespace, so the fingerprint must too.
+  assert.equal(await fingerprintRedeemCode("DF-ABC123"), hash);
+  assert.notEqual(await fingerprintRedeemCode("DF-ABC124"), hash);
+
+  writePendingRedeem("op-pending-0001", hash);
+  const pending = readPendingRedeem();
+  assert.equal(pending?.id, "op-pending-0001");
+  assert.equal(pending?.code_hash, hash);
+  const raw = storage.getItem("diceframe:honors:pendingRedeem");
+  assert.equal(raw.includes("DF-ABC123"), false);
+  assert.equal(raw.includes("df-abc"), false);
+
+  // Stale operations are ignored instead of replaying an ancient request.
+  assert.equal(readPendingRedeem(Date.now() + 25 * 60 * 60 * 1000), null);
+  clearPendingRedeem();
+  assert.equal(readPendingRedeem(), null);
 });

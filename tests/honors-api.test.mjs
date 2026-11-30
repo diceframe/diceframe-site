@@ -26,8 +26,15 @@ function createDb(seed = {}) {
   const terms = [...(seed.terms || [])];
   const selfClaims = new Map();
   const ops = new Map();
+  const reviewOutbox = new Map();
   const claimSecrets = [];
   let holderSeq = seed.holderSeq || 100;
+  let beforeBatch = null;
+
+  const opMatches = (opId, opToken) => {
+    const op = ops.get(opId);
+    return Boolean(op && op.op_token === opToken);
+  };
 
   const parseBadges = (raw) => {
     try {
@@ -61,13 +68,13 @@ function createDb(seed = {}) {
       const hit = claims.has(`${args[0]}|${args[1]}`);
       return { results: hit ? [{ claimant_hash: args[1] }] : [], meta: {} };
     }
-    if (query.startsWith("SELECT op_id, code_hash, holder_id FROM honors_redeem_ops WHERE op_id = ?")) {
+    if (query.startsWith("SELECT") && query.includes("FROM honors_redeem_ops WHERE op_id = ?")) {
       const op = ops.get(args[0]);
       return { results: op ? [op] : [], meta: {} };
     }
     if (query.startsWith("INSERT INTO honors_redeem_ops")) {
       const multi = query.includes("campaign_code_claims");
-      const [opId, codeHash, holderId, now] = args;
+      const [opId, opToken, codeHash, holderId, now] = args;
       const code = codes.get(codeHash);
       let allowed = false;
       if (code) {
@@ -84,12 +91,12 @@ function createDb(seed = {}) {
       }
       if (!allowed) return { results: [], meta: { changes: 0 } };
       if (ops.has(opId)) throw new Error("UNIQUE constraint failed: honors_redeem_ops.op_id");
-      ops.set(opId, { op_id: opId, code_hash: codeHash, holder_id: holderId, created_at: now });
+      ops.set(opId, { op_id: opId, op_token: opToken, code_hash: codeHash, holder_id: holderId, created_at: now });
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("INSERT INTO campaign_code_claims")) {
-      const [codeHash, claimant, now, opId] = args;
-      if (!ops.has(opId)) return { results: [], meta: { changes: 0 } };
+      const [codeHash, claimant, now, opId, opToken] = args;
+      if (!opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       if (claims.has(`${codeHash}|${claimant}`)) {
         throw new Error("UNIQUE constraint failed: campaign_code_claims.code_hash, campaign_code_claims.claimant_hash");
       }
@@ -97,9 +104,9 @@ function createDb(seed = {}) {
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("UPDATE badge_holders SET display_name = ?, badges_json = (")) {
-      const [displayName, badgesJson, requestedPublic, , , now, holderId, opId] = args;
+      const [displayName, badgesJson, requestedPublic, , , now, holderId, opId, opToken] = args;
       const row = holders.get(holderId);
-      if (!row || !ops.has(opId)) return { results: [], meta: { changes: 0 } };
+      if (!row || !opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       const merged = [...new Set([...parseBadges(row.badges_json), ...parseBadges(badgesJson)])].sort();
       const targetPublic = requestedPublic === null ? row.is_public : requestedPublic;
       const unchangedApproved = row.wall_status === "approved" && row.display_name === displayName;
@@ -111,8 +118,8 @@ function createDb(seed = {}) {
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("INSERT INTO badge_holders (seq, holder_id")) {
-      const [seq, holderId, displayName, badgesJson, isPublic, wallStatus, issuedAt, updatedAt, opId] = args;
-      if (!ops.has(opId)) return { results: [], meta: { changes: 0 } };
+      const [seq, holderId, displayName, badgesJson, isPublic, wallStatus, issuedAt, updatedAt, opId, opToken] = args;
+      if (!opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       if (holders.has(holderId) || [...holders.values()].some((row) => row.seq === seq)) {
         throw new Error("UNIQUE constraint failed: badge_holders.holder_id");
       }
@@ -132,9 +139,9 @@ function createDb(seed = {}) {
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("UPDATE redemption_codes SET used_count = used_count + 1")) {
-      const [now, hash, opId] = args;
+      const [now, hash, opId, opToken] = args;
       const row = codes.get(hash);
-      if (!row || !ops.has(opId)) return { results: [], meta: { changes: 0 } };
+      if (!row || !opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       const maxUses = row.max_uses ?? 1;
       if (row.status === "disabled" || (maxUses > 0 && (row.used_count ?? 0) >= maxUses)) {
         return { results: [], meta: { changes: 0 } };
@@ -145,24 +152,26 @@ function createDb(seed = {}) {
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("UPDATE redemption_codes SET status = 'claimed', used_count = 1, holder_id = ?")) {
-      const [holderId, now, hash, opId] = args;
+      const [holderId, now, hash, opId, opToken] = args;
       const row = codes.get(hash);
-      if (!row || !ops.has(opId) || row.status !== "unused") return { results: [], meta: { changes: 0 } };
+      if (!row || !opMatches(opId, opToken) || row.status !== "unused") {
+        return { results: [], meta: { changes: 0 } };
+      }
       Object.assign(row, { status: "claimed", used_count: 1, holder_id: holderId, claimed_at: now });
       return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("INSERT INTO badge_editions") && query.includes("WHERE EXISTS")) {
-      const [badgeId, holderId, , now, opId] = args;
-      if (!ops.has(opId)) return { results: [], meta: { changes: 0 } };
+      const [badgeId, holderId, , now, opId, opToken] = args;
+      if (!opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       if (editions.some((e) => e.badge_id === badgeId && e.holder_id === holderId)) {
         return { results: [], meta: { changes: 0 } };
       }
       editions.push({ badge_id: badgeId, holder_id: holderId, edition_no: maxEdition(badgeId) + 1, awarded_at: now });
       return { results: [], meta: { changes: 1 } };
     }
-    if (query.includes("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM badge_holders")) {
+    if (query.includes("SELECT COALESCE((SELECT seq FROM sqlite_sequence")) {
       const max = [...holders.values()].reduce((acc, row) => Math.max(acc, row.seq), holderSeq);
-      return { results: [{ max_seq: max }], meta: {} };
+      return { results: [{ last_seq: holderSeq, max_seq: max }], meta: {} };
     }
     if (query.includes("SELECT COALESCE(MAX(edition_no)")) {
       return { results: [{ max_ed: maxEdition(args[0]) }], meta: {} };
@@ -295,6 +304,47 @@ function createDb(seed = {}) {
       });
       return { results: [], meta: { changes: 1 } };
     }
+    if (query.startsWith("INSERT INTO honors_review_outbox") && query.includes("SELECT")) {
+      const [opId, batch, isUpdate, now, holderId, selfClaimFlag, guardOpId, guardToken] = args;
+      if (!opMatches(guardOpId, guardToken)) return { results: [], meta: { changes: 0 } };
+      const holder = holders.get(holderId);
+      if (!holder || holder.wall_status !== "pending" || selfClaimFlag !== 0) {
+        return { results: [], meta: { changes: 0 } };
+      }
+      reviewOutbox.set(opId, {
+        op_id: opId,
+        holder_id: holder.holder_id,
+        display_name: holder.display_name,
+        badges_json: holder.badges_json,
+        batch,
+        is_update: isUpdate,
+        issued_at: holder.issued_at,
+        created_at: now,
+      });
+      return { results: [], meta: { changes: 1 } };
+    }
+    if (query.startsWith("SELECT op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at FROM honors_review_outbox WHERE op_id = ?")) {
+      const row = reviewOutbox.get(args[0]);
+      return { results: row ? [row] : [], meta: {} };
+    }
+    if (query.startsWith("DELETE FROM honors_review_outbox WHERE op_id = ?")) {
+      const had = reviewOutbox.delete(args[0]);
+      return { results: [], meta: { changes: had ? 1 : 0 } };
+    }
+    if (query.startsWith("INSERT OR REPLACE INTO honors_review_outbox")) {
+      const [opId, holderId, displayName, badgesJson, batch, isUpdate, issuedAt, createdAt] = args;
+      reviewOutbox.set(opId, {
+        op_id: opId,
+        holder_id: holderId,
+        display_name: displayName,
+        badges_json: badgesJson,
+        batch,
+        is_update: isUpdate,
+        issued_at: issuedAt,
+        created_at: createdAt,
+      });
+      return { results: [], meta: { changes: 1 } };
+    }
     throw new Error(`unhandled statement: ${query}`);
   }
 
@@ -306,7 +356,13 @@ function createDb(seed = {}) {
     terms,
     selfClaims,
     ops,
+    reviewOutbox,
     claimSecrets,
+    // Simulates another request committing between the handler's pre-checks
+    // and its batch (used by the attempt-guard race test).
+    setBeforeBatch(fn) {
+      beforeBatch = fn;
+    },
     prepare(query) {
       let args = [];
       return {
@@ -336,6 +392,7 @@ function createDb(seed = {}) {
         claims: new Map([...claims].map(([key, value]) => [key, { ...value }])),
         selfClaims: new Map([...selfClaims].map(([key, value]) => [key, { ...value }])),
         ops: new Map([...ops].map(([key, value]) => [key, { ...value }])),
+        reviewOutbox: new Map([...reviewOutbox].map(([key, value]) => [key, { ...value }])),
         claimSecrets: claimSecrets.map((s) => ({ ...s })),
       };
       const restore = () => {
@@ -348,12 +405,16 @@ function createDb(seed = {}) {
         resetMap(claims, backup.claims);
         resetMap(selfClaims, backup.selfClaims);
         resetMap(ops, backup.ops);
+        resetMap(reviewOutbox, backup.reviewOutbox);
         editions.length = 0;
         editions.push(...backup.editions);
         claimSecrets.length = 0;
         claimSecrets.push(...backup.claimSecrets);
       };
       const results = [];
+      const hook = beforeBatch;
+      beforeBatch = null;
+      if (hook) hook();
       try {
         for (const statement of statements) results.push(await statement.run());
       } catch (exc) {
@@ -437,7 +498,7 @@ async function claimWith(db, envOverrides = {}, ip = "203.0.113.7", secret = "")
 }
 
 /** Runs a redeem while recording the review-Issue fetches the handler emits. */
-async function redeemWith(db, body) {
+async function redeemWith(db, body, { reviewOk = true } = {}) {
   const notifications = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -448,7 +509,7 @@ async function redeemWith(db, body) {
       );
     }
     notifications.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response(JSON.stringify({ ok: true }), { status: 201 });
+    return new Response(JSON.stringify({ ok: reviewOk }), { status: reviewOk ? 201 : 500 });
   };
   const { ctx, drained } = makeCtx();
   try {
@@ -762,4 +823,102 @@ test("a self-claim retry with the same secret returns the same code", async () =
   assert.equal(db.selfClaims.size, 1);
   assert.equal(db.claimSecrets.length, 1);
   assert.equal(db.claimSecrets[0].code_cipher.includes(first.body.code), false);
+});
+
+test("a concurrent attempt cannot match another attempt's operation row", async () => {
+  const db = createDb();
+  personalCode(db, "RACE0001", ["pioneer"]);
+  const hash = codeHash("RACE0001");
+  db.setBeforeBatch(() => {
+    // Another attempt with the same redeem_id committed between our pre-check
+    // and our batch: code consumed, op row present with a different nonce.
+    Object.assign(db.codes.get(hash), { status: "claimed", holder_id: "DF-0700", used_count: 1 });
+    db.holders.set("DF-0700", {
+      seq: 700,
+      holder_id: "DF-0700",
+      display_name: "先到",
+      badges_json: JSON.stringify(["pioneer"]),
+      is_public: 1,
+      wall_status: "pending",
+      flagged: 0,
+      revoked: 0,
+      issued_at: 1000,
+      updated_at: 1000,
+    });
+    db.ops.set("op-race-0001", {
+      op_id: "op-race-0001",
+      op_token: "another-attempt",
+      code_hash: hash,
+      holder_id: "DF-0700",
+      created_at: 1000,
+    });
+  });
+
+  const { body } = await redeemWith(db, {
+    code: "RACE0001",
+    display_name: "后到",
+    redeem_id: "op-race-0001",
+  });
+
+  assert.equal(body.ok, true, JSON.stringify(body));
+  assert.equal(body.replayed, true);
+  assert.equal(body.holder.id, "DF-0700");
+  assert.equal(db.holders.size, 1);
+  assert.equal(db.codes.get(hash).used_count, 1);
+  assert.equal(db.ops.size, 1);
+  assert.equal(db.editions.filter((e) => e.holder_id === "DF-0700").length, 1);
+});
+
+test("a failed review notification is retried by a replay", async () => {
+  const db = createDb();
+  personalCode(db, "OUTBOX001");
+  const first = await redeemWith(
+    db,
+    { code: "OUTBOX001", display_name: "待审", is_public: true, redeem_id: "op-outbox-0001" },
+    { reviewOk: false },
+  );
+  assert.equal(first.body.ok, true, JSON.stringify(first.body));
+  assert.equal(first.notifications.length, 1);
+  assert.equal(db.reviewOutbox.size, 1);
+
+  const second = await redeemWith(db, {
+    code: "OUTBOX001",
+    display_name: "待审",
+    is_public: true,
+    redeem_id: "op-outbox-0001",
+  });
+  assert.equal(second.body.ok, true, JSON.stringify(second.body));
+  assert.equal(second.body.replayed, true);
+  assert.equal(second.notifications.length, 1);
+  assert.equal(db.reviewOutbox.size, 0);
+});
+
+test("a token from a previous identity version is rejected", async () => {
+  const db = createDb();
+  const token = await redeemInitialPlaque(db);
+  db.holders.get("DF-0101").issued_at += 1;
+  personalCode(db, "VERS0001", ["chronicler"]);
+
+  const { response, body } = await redeemWith(db, {
+    code: "VERS0001",
+    display_name: "旧署名",
+    existing_token: token,
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(body.code, "invalid_existing_token");
+  assert.equal(db.codes.get(codeHash("VERS0001")).status, "unused");
+});
+
+test("a deleted plaque id is never handed to a new redemption", async () => {
+  const db = createDb();
+  await redeemInitialPlaque(db); // DF-0101
+  db.holders.delete("DF-0101");
+
+  personalCode(db, "NEXT0001", ["chronicler"]);
+  const { body } = await redeemWith(db, { code: "NEXT0001", display_name: "后来" });
+
+  assert.equal(body.ok, true, JSON.stringify(body));
+  assert.equal(body.holder.id, "DF-0102");
+  assert.equal(db.holders.has("DF-0101"), false);
 });

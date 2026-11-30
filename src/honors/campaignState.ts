@@ -199,6 +199,74 @@ export function readOrCreateSelfClaimSecret(badgeId: string): string {
   return secret;
 }
 
+const PENDING_REDEEM_KEY = "diceframe:honors:pendingRedeem";
+const PENDING_REDEEM_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A redemption operation that was started but whose response may not have
+ * arrived. Only the id and a hash of the code are stored: enough to replay the
+ * same server operation after a refresh, never the code itself.
+ */
+export interface PendingRedeem {
+  id: string;
+  code_hash: string;
+  created_at: number;
+}
+
+/** SHA-256 of the server-normalized code; empty when WebCrypto is unavailable. */
+export async function fingerprintRedeemCode(code: string): Promise<string> {
+  const normalized = code.trim().toUpperCase().replace(/\s+/g, "");
+  if (!normalized) return "";
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
+export function readPendingRedeem(now = Date.now()): PendingRedeem | null {
+  try {
+    const raw = storage()?.getItem(PENDING_REDEEM_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingRedeem>;
+    if (
+      typeof parsed.id === "string" &&
+      /^[A-Za-z0-9_-]{8,64}$/.test(parsed.id) &&
+      typeof parsed.code_hash === "string" &&
+      /^[0-9a-f]{64}$/.test(parsed.code_hash) &&
+      typeof parsed.created_at === "number" &&
+      parsed.created_at <= now + 60_000 &&
+      now - parsed.created_at <= PENDING_REDEEM_TTL_MS
+    ) {
+      return { id: parsed.id, code_hash: parsed.code_hash, created_at: parsed.created_at };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+export function writePendingRedeem(id: string, codeHash: string): void {
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id) || !/^[0-9a-f]{64}$/.test(codeHash)) return;
+  try {
+    storage()?.setItem(
+      PENDING_REDEEM_KEY,
+      JSON.stringify({ id, code_hash: codeHash, created_at: Date.now() }),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearPendingRedeem(): void {
+  try {
+    storage()?.removeItem(PENDING_REDEEM_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /** Claimed when the code was redeemed here, or the saved plaque already holds every badge it awards. */
 export function isCampaignClaimed(campaign: PublicCampaign, state: CampaignClaimState): boolean {
   if (state.claimedCodes.has(normalizeCampaignCode(campaign.code))) return true;
