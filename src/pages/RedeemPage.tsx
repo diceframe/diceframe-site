@@ -547,15 +547,16 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     setBusy(true);
     try {
       let operationId = "";
+      let operationFingerprint = "";
       if (mode === "redeem") {
         // Persist the operation id keyed by a hash of the code before sending:
         // if the response is lost and the page is refreshed, submitting the
         // same code resumes the same server operation instead of consuming a
         // second time. Only the hash of the code is stored, never the code.
-        const fingerprint = await fingerprintRedeemCode(cleanedCode);
-        const pending = fingerprint ? readPendingRedeem() : null;
-        operationId = pending && pending.code_hash === fingerprint ? pending.id : newRedeemId();
-        if (fingerprint) writePendingRedeem(operationId, fingerprint);
+        operationFingerprint = await fingerprintRedeemCode(cleanedCode);
+        const pending = operationFingerprint ? readPendingRedeem(operationFingerprint) : null;
+        operationId = pending ? pending.id : newRedeemId();
+        if (operationFingerprint) writePendingRedeem(operationId, operationFingerprint);
       }
       const endpoint = mode === "redeem" ? "/api/redeem" : "/api/recover";
       const payload =
@@ -598,11 +599,15 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         is_public: data.holder.is_public,
         wall_status: data.holder.wall_status,
       };
-      writeSavedPlaque(nextSaved);
+      const savedLocally = writeSavedPlaque(nextSaved);
       setSavedPlaque(nextSaved);
       setSavedPrivacy(data.holder.is_public);
       setPublicOverride(null);
-      clearPendingRedeem();
+      // Clear only this code's pending operation, and only when the credential
+      // really landed in storage. A failed save keeps the replay path alive.
+      if (mode === "redeem" && savedLocally && operationFingerprint) {
+        clearPendingRedeem(operationFingerprint);
+      }
       // Only advertised campaign codes are remembered. A personal code is a
       // bearer credential for the whole plaque and must never enter this list.
       if (isCampaignCode) {

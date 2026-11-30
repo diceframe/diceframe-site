@@ -5,12 +5,14 @@ import test from "node:test";
 
 class MemoryStorage {
   #map = new Map();
+  failWrites = false;
 
   getItem(key) {
     return this.#map.has(key) ? this.#map.get(key) : null;
   }
 
   setItem(key, value) {
+    if (this.failWrites) throw new Error("storage full");
     this.#map.set(String(key), String(value));
   }
 
@@ -109,15 +111,53 @@ test("a pending redeem id is stored without the plaintext code and expires", asy
   assert.notEqual(await fingerprintRedeemCode("DF-ABC124"), hash);
 
   writePendingRedeem("op-pending-0001", hash);
-  const pending = readPendingRedeem();
+  const pending = readPendingRedeem(hash);
   assert.equal(pending?.id, "op-pending-0001");
   assert.equal(pending?.code_hash, hash);
   const raw = storage.getItem("diceframe:honors:pendingRedeem");
   assert.equal(raw.includes("DF-ABC123"), false);
   assert.equal(raw.includes("df-abc"), false);
+  writePendingRedeem("op-pending-0002", await fingerprintRedeemCode("DF-OTHER"));
 
   // Stale operations are ignored instead of replaying an ancient request.
-  assert.equal(readPendingRedeem(Date.now() + 25 * 60 * 60 * 1000), null);
+  assert.equal(readPendingRedeem(hash, Date.now() + 8 * 24 * 60 * 60 * 1000), null);
   clearPendingRedeem();
-  assert.equal(readPendingRedeem(), null);
+  assert.equal(readPendingRedeem(hash), null);
+});
+
+test("pending redeem ids are per code and clearing one keeps the others", async () => {
+  storage.clear();
+  const hashA = await fingerprintRedeemCode("DF-CODE-A");
+  const hashB = await fingerprintRedeemCode("DF-CODE-B");
+  writePendingRedeem("op-multi-0001", hashA);
+  writePendingRedeem("op-multi-0002", hashB);
+
+  assert.equal(readPendingRedeem(hashA)?.id, "op-multi-0001");
+  assert.equal(readPendingRedeem(hashB)?.id, "op-multi-0002");
+
+  clearPendingRedeem(hashA);
+  assert.equal(readPendingRedeem(hashA), null);
+  assert.equal(readPendingRedeem(hashB)?.id, "op-multi-0002");
+
+  // A record written by the previous single-slot build is still readable.
+  storage.clear();
+  storage.setItem(
+    "diceframe:honors:pendingRedeem",
+    JSON.stringify({ id: "op-legacy-0001", code_hash: hashA, created_at: Date.now() }),
+  );
+  assert.equal(readPendingRedeem(hashA)?.id, "op-legacy-0001");
+});
+
+test("a failed credential save reports failure", () => {
+  storage.clear();
+  storage.failWrites = true;
+  assert.equal(
+    writeSavedPlaque({ token: "DFB1.a.b", id: "DF-0001", name: "测试" }),
+    false,
+  );
+  storage.failWrites = false;
+  assert.equal(
+    writeSavedPlaque({ token: "DFB1.a.b", id: "DF-0001", name: "测试" }),
+    true,
+  );
 });

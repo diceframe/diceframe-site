@@ -33,7 +33,8 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 - `0002_renumber_badge_editions.sql`：**只回填缺失的序号行**，不再重排已签发序号（旧序号会破坏已发出的 `DFB1.` 凭据，详见文件头）；
 - `2026-11-29-flagged-and-blocked-terms.sql`：`badge_holders.flagged`、`honors_blocked_terms`、`honors_self_claims`；
 - `2026-11-30-editions-backfill.sql`：可重复执行的序号补缺（给已经执行过旧版 0002 的库兜底，无缺失时不写入）；
-- `2026-11-30-redeem-operations.sql`：`honors_redeem_ops`（兑换幂等 + 每次尝试独立 nonce）、`honors_claim_secrets`（自助领取码可重取）、`honors_review_outbox`（待审核通知补偿）。
+- `2026-11-30-redeem-operations.sql`：`honors_redeem_ops`（兑换幂等 + 每次尝试独立 nonce）、`honors_claim_secrets`（自助领取码可重取）、`honors_review_outbox`（待审核通知补偿）；
+- `2026-11-30-review-outbox-lease.sql`：为 `honors_review_outbox` 增加租约/重试字段（`attempts`、`next_retry_at`、`lease_until`），发送成功才删除。
 
 规则：
 

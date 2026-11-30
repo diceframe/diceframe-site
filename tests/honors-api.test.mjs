@@ -244,10 +244,15 @@ function createDb(seed = {}) {
     if (query.startsWith("SELECT term, kind FROM honors_blocked_terms")) {
       return { results: terms, meta: {} };
     }
-    if (query.startsWith("UPDATE badge_holders SET flagged = ? WHERE holder_id = ?")) {
-      const row = holders.get(args[1]);
+    if (query.startsWith("SELECT flagged FROM badge_holders LIMIT 1")) {
+      return { results: [], meta: {} };
+    }
+    if (query.startsWith("UPDATE badge_holders SET flagged = ?")) {
+      const [flag, holderId, opId, opToken] = args;
+      if (args.length > 2 && !opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
+      const row = holders.get(holderId);
       if (!row) return { results: [], meta: { changes: 0 } };
-      row.flagged = args[0];
+      row.flagged = flag;
       return { results: [], meta: { changes: 1 } };
     }
     // Only the pre-check; the code-minting INSERT contains the same subquery.
@@ -320,12 +325,42 @@ function createDb(seed = {}) {
         is_update: isUpdate,
         issued_at: holder.issued_at,
         created_at: now,
+        attempts: 0,
+        next_retry_at: 0,
+        lease_until: 0,
       });
       return { results: [], meta: { changes: 1 } };
     }
-    if (query.startsWith("SELECT op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at FROM honors_review_outbox WHERE op_id = ?")) {
+    if (query.includes("FROM honors_review_outbox WHERE lease_until <= ?")) {
+      const [now, now2, limit] = args;
+      const rows = [...reviewOutbox.values()]
+        .filter((row) => row.lease_until <= now && row.next_retry_at <= now2)
+        .sort((a, b) => a.created_at - b.created_at)
+        .slice(0, Number(limit))
+        .map((row) => ({ op_id: row.op_id }));
+      return { results: rows, meta: {} };
+    }
+    if (query.startsWith("SELECT") && query.includes("FROM honors_review_outbox WHERE op_id = ?")) {
       const row = reviewOutbox.get(args[0]);
       return { results: row ? [row] : [], meta: {} };
+    }
+    if (query.startsWith("UPDATE honors_review_outbox SET lease_until = ?, attempts = attempts + 1")) {
+      const force = !query.includes("AND next_retry_at <= ?");
+      const [lease, opId, now, now2] = args;
+      const row = reviewOutbox.get(opId);
+      if (!row || row.lease_until > now) return { results: [], meta: { changes: 0 } };
+      if (!force && row.next_retry_at > now2) return { results: [], meta: { changes: 0 } };
+      row.lease_until = lease;
+      row.attempts += 1;
+      return { results: [], meta: { changes: 1 } };
+    }
+    if (query.startsWith("UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = ?")) {
+      const [next, opId] = args;
+      const row = reviewOutbox.get(opId);
+      if (!row) return { results: [], meta: { changes: 0 } };
+      row.lease_until = 0;
+      row.next_retry_at = next;
+      return { results: [], meta: { changes: 1 } };
     }
     if (query.startsWith("DELETE FROM honors_review_outbox WHERE op_id = ?")) {
       const had = reviewOutbox.delete(args[0]);
@@ -498,7 +533,7 @@ async function claimWith(db, envOverrides = {}, ip = "203.0.113.7", secret = "")
 }
 
 /** Runs a redeem while recording the review-Issue fetches the handler emits. */
-async function redeemWith(db, body, { reviewOk = true } = {}) {
+async function redeemWith(db, body, { reviewOk = true, searchHit = false } = {}) {
   const notifications = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -507,6 +542,9 @@ async function redeemWith(db, body, { reviewOk = true } = {}) {
         JSON.stringify({ success: true, action: "honors_submit", hostname: "diceframe.com" }),
         { status: 200 },
       );
+    }
+    if (String(url).includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: searchHit ? 1 : 0 }), { status: 200 });
     }
     notifications.push({ url: String(url), body: JSON.parse(init.body) });
     return new Response(JSON.stringify({ ok: reviewOk }), { status: reviewOk ? 201 : 500 });
@@ -921,4 +959,91 @@ test("a deleted plaque id is never handed to a new redemption", async () => {
   assert.equal(body.ok, true, JSON.stringify(body));
   assert.equal(body.holder.id, "DF-0102");
   assert.equal(db.holders.has("DF-0101"), false);
+});
+
+test("a self-claim secret still recovers after the activity switches or closes", async () => {
+  const db = createDb();
+  const secret = "claim-secret-bbbbbbbbbbbbbbbb";
+  const first = await claimWith(db, { SELF_CLAIM_BADGE: "pioneer" }, "203.0.113.20", secret);
+  assert.equal(first.body.ok, true, JSON.stringify(first.body));
+
+  // The configured badge changed; the secret still proves ownership.
+  const switched = await claimWith(db, { SELF_CLAIM_BADGE: "voyage_mark" }, "203.0.113.20", secret);
+  assert.equal(switched.body.ok, true, JSON.stringify(switched.body));
+  assert.equal(switched.body.code, first.body.code);
+
+  // The activity window closed; an issued code stays recoverable.
+  const closed = await claimWith(
+    db,
+    { SELF_CLAIM_BADGE: "pioneer", SELF_CLAIM_UNTIL: "1" },
+    "203.0.113.20",
+    secret,
+  );
+  assert.equal(closed.body.ok, true, JSON.stringify(closed.body));
+  assert.equal(closed.body.code, first.body.code);
+});
+
+test("an existing review issue is recognized by its operation marker", async () => {
+  const db = createDb();
+  personalCode(db, "MARKER001");
+  const first = await redeemWith(
+    db,
+    { code: "MARKER001", display_name: "标记", is_public: true, redeem_id: "op-marker-0001" },
+    { reviewOk: false },
+  );
+  assert.equal(first.body.ok, true, JSON.stringify(first.body));
+  assert.equal(db.reviewOutbox.size, 1);
+
+  const second = await redeemWith(
+    db,
+    { code: "MARKER001", display_name: "标记", is_public: true, redeem_id: "op-marker-0001" },
+    { searchHit: true },
+  );
+  assert.equal(second.body.replayed, true);
+  assert.equal(second.notifications.length, 0);
+  assert.equal(db.reviewOutbox.size, 0);
+});
+
+test("the wall background drain retries a due review notification", async () => {
+  const db = createDb();
+  personalCode(db, "DRAIN001");
+  const first = await redeemWith(
+    db,
+    { code: "DRAIN001", display_name: "排水", is_public: true, redeem_id: "op-drain-0001" },
+    { reviewOk: false },
+  );
+  assert.equal(first.body.ok, true, JSON.stringify(first.body));
+  const queued = [...db.reviewOutbox.values()][0];
+  queued.lease_until = 0;
+  queued.next_retry_at = 0;
+
+  const notifications = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("challenges.cloudflare.com/turnstile/v0/siteverify")) {
+      return new Response(
+        JSON.stringify({ success: true, action: "honors_submit", hostname: "diceframe.com" }),
+        { status: 200 },
+      );
+    }
+    if (String(url).includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
+    }
+    notifications.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ ok: true }), { status: 201 });
+  };
+  const pending = [];
+  try {
+    const response = await handleHonorsApi(
+      new Request("https://diceframe.com/badge/api/honors?page=1&limit=1"),
+      makeEnv(db),
+      { waitUntil: (promise) => pending.push(promise) },
+    );
+    assert.equal(response.status, 200);
+    await Promise.all(pending);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(notifications.length, 1);
+  assert.equal(db.reviewOutbox.size, 0);
 });
