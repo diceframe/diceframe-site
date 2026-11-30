@@ -94,16 +94,20 @@ export function readSavedPlaque(): SavedPlaque | null {
   return null;
 }
 
-export function writeSavedPlaque(plaque: SavedPlaque | null): void {
+export function writeSavedPlaque(plaque: SavedPlaque | null): boolean {
+  const store = storage();
+  if (!store) return false;
   try {
-    if (typeof window === "undefined" || !window.localStorage) return;
     if (!plaque) {
-      window.localStorage.removeItem(SAVED_PLAQUE_KEY);
-      return;
+      store.removeItem(SAVED_PLAQUE_KEY);
+      return true;
     }
-    window.localStorage.setItem(SAVED_PLAQUE_KEY, JSON.stringify(plaque));
+    store.setItem(SAVED_PLAQUE_KEY, JSON.stringify(plaque));
+    return true;
   } catch {
-    // Ignore storage errors
+    // The caller must not clear the pending operation when the credential
+    // could not be persisted.
+    return false;
   }
 }
 
@@ -200,7 +204,10 @@ export function readOrCreateSelfClaimSecret(badgeId: string): string {
 }
 
 const PENDING_REDEEM_KEY = "diceframe:honors:pendingRedeem";
-const PENDING_REDEEM_TTL_MS = 24 * 60 * 60 * 1000;
+// Operations are kept on the server indefinitely; the browser keeps a bounded
+// history long enough for a user to come back after a day or two.
+const PENDING_REDEEM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_PENDING_REDEEMS = 8;
 
 /**
  * A redemption operation that was started but whose response may not have
@@ -211,6 +218,67 @@ export interface PendingRedeem {
   id: string;
   code_hash: string;
   created_at: number;
+}
+
+type PendingRedeemStore = Record<string, { id: string; created_at: number }>;
+
+function isPendingId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(value);
+}
+
+function isCodeHash(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function prunePendingStore(store: PendingRedeemStore, now: number): PendingRedeemStore {
+  return Object.fromEntries(
+    Object.entries(store)
+      .filter(
+        ([, entry]) =>
+          entry.created_at <= now + 60_000 && now - entry.created_at <= PENDING_REDEEM_TTL_MS,
+      )
+      .sort((a, b) => b[1].created_at - a[1].created_at)
+      .slice(0, MAX_PENDING_REDEEMS),
+  );
+}
+
+function readPendingStore(now = Date.now()): PendingRedeemStore {
+  try {
+    const raw = storage()?.getItem(PENDING_REDEEM_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const candidate = parsed as Record<string, unknown>;
+    const store: PendingRedeemStore = {};
+    // Previous builds stored a single { id, code_hash, created_at } object.
+    if ("id" in candidate && "code_hash" in candidate) {
+      if (isPendingId(candidate.id) && isCodeHash(candidate.code_hash)) {
+        store[candidate.code_hash] = {
+          id: candidate.id,
+          created_at: typeof candidate.created_at === "number" ? candidate.created_at : 0,
+        };
+      }
+    } else {
+      for (const [hash, value] of Object.entries(candidate)) {
+        if (!isCodeHash(hash) || !value || typeof value !== "object") continue;
+        const entry = value as Record<string, unknown>;
+        if (isPendingId(entry.id) && typeof entry.created_at === "number") {
+          store[hash] = { id: entry.id, created_at: entry.created_at };
+        }
+      }
+    }
+    return prunePendingStore(store, now);
+  } catch {
+    return {};
+  }
+}
+
+function writePendingStore(store: PendingRedeemStore): void {
+  try {
+    storage()?.setItem(PENDING_REDEEM_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 /** SHA-256 of the server-normalized code; empty when WebCrypto is unavailable. */
@@ -225,43 +293,36 @@ export async function fingerprintRedeemCode(code: string): Promise<string> {
   }
 }
 
-export function readPendingRedeem(now = Date.now()): PendingRedeem | null {
+export function readPendingRedeem(codeHash: string, now = Date.now()): PendingRedeem | null {
+  if (!isCodeHash(codeHash)) return null;
+  const entry = readPendingStore(now)[codeHash];
+  return entry ? { id: entry.id, code_hash: codeHash, created_at: entry.created_at } : null;
+}
+
+export function writePendingRedeem(id: string, codeHash: string, now = Date.now()): void {
+  if (!isPendingId(id) || !isCodeHash(codeHash)) return;
+  const store = readPendingStore(now);
+  store[codeHash] = { id, created_at: now };
+  writePendingStore(prunePendingStore(store, now));
+}
+
+/**
+ * Remove one code's pending operation, or the whole map when no hash is given.
+ * A successful redemption clears only its own code, so an unrelated pending
+ * campaign operation in another tab survives.
+ */
+export function clearPendingRedeem(codeHash?: string): void {
   try {
-    const raw = storage()?.getItem(PENDING_REDEEM_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PendingRedeem>;
-    if (
-      typeof parsed.id === "string" &&
-      /^[A-Za-z0-9_-]{8,64}$/.test(parsed.id) &&
-      typeof parsed.code_hash === "string" &&
-      /^[0-9a-f]{64}$/.test(parsed.code_hash) &&
-      typeof parsed.created_at === "number" &&
-      parsed.created_at <= now + 60_000 &&
-      now - parsed.created_at <= PENDING_REDEEM_TTL_MS
-    ) {
-      return { id: parsed.id, code_hash: parsed.code_hash, created_at: parsed.created_at };
+    if (codeHash === undefined) {
+      storage()?.removeItem(PENDING_REDEEM_KEY);
+      return;
     }
-  } catch {
-    // Ignore storage errors
-  }
-  return null;
-}
-
-export function writePendingRedeem(id: string, codeHash: string): void {
-  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id) || !/^[0-9a-f]{64}$/.test(codeHash)) return;
-  try {
-    storage()?.setItem(
-      PENDING_REDEEM_KEY,
-      JSON.stringify({ id, code_hash: codeHash, created_at: Date.now() }),
-    );
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function clearPendingRedeem(): void {
-  try {
-    storage()?.removeItem(PENDING_REDEEM_KEY);
+    if (!isCodeHash(codeHash)) return;
+    const store = readPendingStore();
+    if (!(codeHash in store)) return;
+    delete store[codeHash];
+    if (Object.keys(store).length) writePendingStore(store);
+    else storage()?.removeItem(PENDING_REDEEM_KEY);
   } catch {
     // Ignore storage errors
   }

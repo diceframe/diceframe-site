@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS honors_claim_secrets (
 );
 
 -- Pending review notifications written in the redemption batch. The row is
--- deleted only after GitHub accepted the issue, so a replay can retry it.
+-- kept until GitHub accepts the issue; lease/retry columns make a crashed or
+-- failed delivery recoverable by a later replay or background drain.
 CREATE TABLE IF NOT EXISTS honors_review_outbox (
   op_id TEXT PRIMARY KEY,
   holder_id TEXT NOT NULL,
@@ -120,7 +121,10 @@ CREATE TABLE IF NOT EXISTS honors_review_outbox (
   batch TEXT NOT NULL,
   is_update INTEGER NOT NULL DEFAULT 0,
   issued_at INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_retry_at INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked

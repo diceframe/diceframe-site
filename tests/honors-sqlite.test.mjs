@@ -102,6 +102,9 @@ async function runRedeems(d1, specs, { githubOk = true } = {}) {
         { status: 200 },
       );
     }
+    if (String(url).includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
+    }
     notifications.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ ok: githubOk }), { status: githubOk ? 201 : 500 });
   };

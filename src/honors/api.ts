@@ -709,6 +709,7 @@ async function notifyPrivateReviewIssue(
     batch: string;
     isUpdate: boolean;
     issuedAt?: number;
+    opId?: string;
   },
 ): Promise<boolean> {
   const repo = (env.GITHUB_REVIEW_REPO || "").trim();
@@ -727,22 +728,49 @@ async function notifyPrivateReviewIssue(
     `- **batch**: \`${info.batch}\``,
     `- **type**: ${info.isUpdate ? "合并/更新铭牌" : "首次兑换"}`,
     ...(info.issuedAt ? [`- **issued_at**: \`${info.issuedAt}\``] : []),
+    ...(info.opId ? [`- **op_id**: \`${info.opId}\``, "", `<!-- honors-op:${info.opId} -->`] : []),
     "",
     "---",
     "- 评论区回复 **`通过`**（或 `approved`），或给本 Issue 打上 **`approved`** 标签 → 自动审核通过并公开上墙，随后自动关闭 Issue。",
     "- 评论区回复 **`驳回`**（或 `rejected`），或打上 **`rejected`** 标签 / 直接关闭 → 驳回，不会展示在公开荣誉墙。",
   ].join("\n");
 
+  const ghHeaders = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "User-Agent": "diceframe-honors-worker",
+    "Content-Type": "application/json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+
+  // A worker that died after GitHub created the issue but before deleting the
+  // outbox row must not create a duplicate. The stable marker lets the next
+  // attempt find the existing issue. Search indexing can lag, in which case a
+  // duplicate is still better than losing the review task.
+  if (info.opId) {
+    try {
+      const query = encodeURIComponent(`repo:${repo} is:issue in:body "honors-op:${info.opId}"`);
+      const found = await fetch(`https://api.github.com/search/issues?q=${query}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "diceframe-honors-worker",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      });
+      if (found.ok) {
+        const json = (await found.json()) as { total_count?: number };
+        if (Number(json.total_count || 0) > 0) return true;
+      }
+    } catch {
+      // Best effort; proceed to create rather than drop the notification.
+    }
+  }
+
   try {
     const res = await fetch(`https://api.github.com/repos/${repo}/issues`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "diceframe-honors-worker",
-        "Content-Type": "application/json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
+      headers: ghHeaders,
       body: JSON.stringify({
         title,
         body,
@@ -751,103 +779,136 @@ async function notifyPrivateReviewIssue(
     });
     return res.ok;
   } catch {
-    // Non-fatal: the outbox row stays and a replay retries the notification.
+    // The outbox row stays and a replay/drain retries the notification.
     return false;
   }
 }
 
+interface ReviewOutboxRow {
+  op_id: string;
+  holder_id: string;
+  display_name: string;
+  badges_json: string;
+  batch: string;
+  is_update: number;
+  issued_at: number;
+  created_at: number;
+  attempts: number;
+  next_retry_at: number;
+  lease_until: number;
+}
+
+const REVIEW_OUTBOX_LEASE_SECONDS = 90;
+
 /**
- * Deliver pending review notifications for one redemption operation. The row
- * is written inside the redeem batch and only removed once GitHub accepted the
- * issue, so a failure after commit (edition allocation, signing, a lost
- * response) is repaired by the next replay instead of stranding a pending
- * plaque with no review issue.
+ * Deliver the review notification for one operation. The row is leased before
+ * the network call and deleted only after GitHub accepted the issue; a failure
+ * records attempts/backoff instead of dropping the row. A worker crash leaves
+ * the lease behind, which a later replay or drain reclaims after it expires.
+ *
+ * `force` is used when the holder is waiting on a replay and should not be held
+ * back by the retry backoff; the lease is still respected so two attempts do
+ * not send at the same time.
  */
-async function flushReviewOutbox(env: HonorsEnv, opId: string): Promise<void> {
+async function flushReviewOutbox(
+  env: HonorsEnv,
+  opId: string,
+  { force = true }: { force?: boolean } = {},
+): Promise<void> {
   if (!env.HONORS_DB || !opId) return;
-  let rows: Array<{
-    op_id: string;
-    holder_id: string;
-    display_name: string;
-    badges_json: string;
-    batch: string;
-    is_update: number;
-    issued_at: number;
-    created_at: number;
-  }>;
+  const now = Math.floor(Date.now() / 1000);
+  let row: ReviewOutboxRow | null = null;
   try {
-    const res = await env.HONORS_DB.prepare(
-      "SELECT op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at FROM honors_review_outbox WHERE op_id = ?",
+    row = await env.HONORS_DB.prepare(
+      "SELECT op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at, attempts, next_retry_at, lease_until " +
+        "FROM honors_review_outbox WHERE op_id = ?",
     )
       .bind(opId)
-      .all<{
-        op_id: string;
-        holder_id: string;
-        display_name: string;
-        badges_json: string;
-        batch: string;
-        is_update: number;
-        issued_at: number;
-        created_at: number;
-      }>();
-    rows = res.results || [];
+      .first<ReviewOutboxRow>();
   } catch (exc) {
     console.error(`[honors] could not read review outbox for ${opId}`, exc);
     return;
   }
+  if (!row) return;
 
-  for (const row of rows) {
-    // Claim the row first so two replays cannot both open a review issue.
-    let claimed = 0;
-    try {
-      const deleted = await env.HONORS_DB.prepare(
-        "DELETE FROM honors_review_outbox WHERE op_id = ?",
-      )
-        .bind(row.op_id)
-        .run();
-      claimed = Number(deleted.meta.changes || 0);
-    } catch (exc) {
-      console.error(`[honors] could not claim review outbox row ${row.op_id}`, exc);
-      return;
-    }
-    if (claimed !== 1) continue;
+  const attempts = Number(row.attempts || 0) + 1;
+  const leaseUntil = now + REVIEW_OUTBOX_LEASE_SECONDS;
+  try {
+    const claimed = await env.HONORS_DB.prepare(
+      force
+        ? "UPDATE honors_review_outbox SET lease_until = ?, attempts = attempts + 1 " +
+            "WHERE op_id = ? AND lease_until <= ?"
+        : "UPDATE honors_review_outbox SET lease_until = ?, attempts = attempts + 1 " +
+            "WHERE op_id = ? AND lease_until <= ? AND next_retry_at <= ?",
+    )
+      .bind(...(force ? [leaseUntil, opId, now] : [leaseUntil, opId, now, now]))
+      .run();
+    if (Number(claimed.meta.changes || 0) !== 1) return;
+  } catch (exc) {
+    console.error(`[honors] could not lease review outbox row ${opId}`, exc);
+    return;
+  }
 
-    let badges: string[] = [];
+  let badges: string[] = [];
+  try {
+    badges = JSON.parse(row.badges_json) as string[];
+  } catch {
+    badges = [];
+  }
+  const sent = await notifyPrivateReviewIssue(env, {
+    holderId: row.holder_id,
+    displayName: row.display_name,
+    badges,
+    batch: row.batch || "default",
+    isUpdate: Number(row.is_update) === 1,
+    issuedAt: Number(row.issued_at),
+    opId: row.op_id,
+  });
+  if (sent) {
     try {
-      badges = JSON.parse(row.badges_json) as string[];
-    } catch {
-      badges = [];
-    }
-    const sent = await notifyPrivateReviewIssue(env, {
-      holderId: row.holder_id,
-      displayName: row.display_name,
-      badges,
-      batch: row.batch || "default",
-      isUpdate: Number(row.is_update) === 1,
-      issuedAt: Number(row.issued_at),
-    });
-    if (sent) continue;
-
-    try {
-      await env.HONORS_DB.prepare(
-        "INSERT OR REPLACE INTO honors_review_outbox " +
-          "(op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-        .bind(
-          row.op_id,
-          row.holder_id,
-          row.display_name,
-          row.badges_json,
-          row.batch,
-          row.is_update,
-          row.issued_at,
-          row.created_at,
-        )
+      await env.HONORS_DB.prepare("DELETE FROM honors_review_outbox WHERE op_id = ?")
+        .bind(opId)
         .run();
     } catch (exc) {
-      console.error(`[honors] could not requeue review outbox row ${row.op_id}`, exc);
+      // The row (with its lease) remains; a later attempt finds the marker and
+      // deletes it without creating a duplicate.
+      console.error(`[honors] could not delete delivered review outbox row ${opId}`, exc);
     }
+    return;
+  }
+
+  const backoff = Math.min(60 * 2 ** Math.min(attempts - 1, 6), 3600);
+  try {
+    await env.HONORS_DB.prepare(
+      "UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = ? WHERE op_id = ?",
+    )
+      .bind(now + backoff, opId)
+      .run();
+  } catch (exc) {
+    console.error(`[honors] could not schedule review outbox retry ${opId}`, exc);
+  }
+}
+
+/**
+ * Background drain for notifications whose holder may never replay the
+ * operation. Runs from the wall handler via waitUntil, so ordinary site traffic
+ * eventually delivers a row left by a crash or a failed send.
+ */
+async function drainReviewOutbox(env: HonorsEnv, limit = 10): Promise<void> {
+  if (!env.HONORS_DB) return;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const rows = await env.HONORS_DB.prepare(
+      "SELECT op_id FROM honors_review_outbox " +
+        "WHERE lease_until <= ? AND next_retry_at <= ? ORDER BY created_at ASC LIMIT ?",
+    )
+      .bind(now, now, limit)
+      .all<{ op_id: string }>();
+    for (const row of rows.results || []) {
+      await flushReviewOutbox(env, row.op_id, { force: false });
+    }
+  } catch (exc) {
+    console.error("[honors] review outbox drain failed", exc);
   }
 }
 
@@ -898,6 +959,16 @@ async function moderateDisplayName(db: D1DatabaseLike, displayName: string): Pro
   } catch (exc) {
     console.error("[honors] wordlist unavailable while checking a display name", exc);
     return { hard: false, flagged: false };
+  }
+}
+
+/** Whether the deployed schema has the moderation column (2026-11-29 migration). */
+async function holderSupportsFlagged(db: D1DatabaseLike): Promise<boolean> {
+  try {
+    await db.prepare("SELECT flagged FROM badge_holders LIMIT 1").first();
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -1151,6 +1222,15 @@ let newBadges: string[];
   // *this* attempt. A retry that loses the race to another attempt can never
   // match the other attempt's row, so the whole batch stays a no-op.
   const opToken = b64urlEncode(crypto.getRandomValues(new Uint8Array(18)));
+  // Explicit schema gate: the flag column is added by the 2026-11-29
+  // migration. A pre-migration database skips it once, with a log, instead of
+  // swallowing every error from an unrelated UPDATE.
+  const supportsFlagged = await holderSupportsFlagged(env.HONORS_DB);
+  if (!supportsFlagged) {
+    console.error(
+      "[honors] badge_holders.flagged is missing; moderation flags are not recorded (apply 2026-11-29-flagged-and-blocked-terms.sql)",
+    );
+  }
 
   let finalHolderId: string;
   let nextSeq = 0;
@@ -1279,6 +1359,18 @@ let newBadges: string[];
             opId,
             opToken,
           ),
+      );
+    }
+
+    if (supportsFlagged) {
+      // Same transaction as the display name / wall status it describes.
+      statements.push(
+        db
+          .prepare(
+            "UPDATE badge_holders SET flagged = ? WHERE holder_id = ? " +
+              "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(moderation.flagged ? 1 : 0, finalHolderId, opId, opToken),
       );
     }
 
@@ -1468,15 +1560,8 @@ let newBadges: string[];
     await flushPromise;
   }
 
-  // Store the moderation result computed at the door. Best effort on purpose:
-  // a pre-migration database (no `flagged` column) must never break redeem.
-  try {
-    await env.HONORS_DB.prepare("UPDATE badge_holders SET flagged = ? WHERE holder_id = ?")
-      .bind(moderation.flagged ? 1 : 0, finalHolderId)
-      .run();
-  } catch {
-    // column absent before migration; ignore.
-  }
+  // The moderation flag was written inside the redeem batch, together with
+  // the display name it was computed from.
 
   let editions: Record<string, number>;
   try {
@@ -1931,6 +2016,12 @@ async function handleHonorsWall(
     }
   }
 
+  // Background drain: a notification left by a crash or failed send is
+  // retried on ordinary site traffic, even if its holder never replays.
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(drainReviewOutbox(env, 5));
+  }
+
   return response;
 }
 
@@ -2328,10 +2419,6 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
   if (!env.HONORS_DB) {
     return jsonResponse({ ok: false, error: "Honors issuer is not configured." }, 503);
   }
-  const badgeId = (env.SELF_CLAIM_BADGE || "").trim();
-  if (!BADGE_ID_RE.test(badgeId)) {
-    return jsonResponse({ ok: false, code: "claim_disabled", error: "Self-service claim is not open." }, 403);
-  }
   let body: Record<string, unknown>;
   try {
     const parsed = await request.json();
@@ -2364,12 +2451,9 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
     .bind(secretHash)
     .first<{ badge_id: string; code_cipher: string; code_iv: string; secret_hash: string }>();
   if (storedClaim) {
-    if (storedClaim.badge_id !== badgeId) {
-      return jsonResponse(
-        { ok: false, code: "claim_secret_mismatch", error: "This claim secret belongs to another badge." },
-        400,
-      );
-    }
+    // Recovery only needs the secret: the activity may have closed, switched
+    // badge or been disabled since the code was issued, and that must not take
+    // away a code the holder already earned.
     const recovered = await openClaimCode(secret, storedClaim.code_cipher, storedClaim.code_iv);
     if (!recovered) {
       console.error("[honors] stored self-claim code could not be opened");
@@ -2390,6 +2474,11 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
       used: Boolean(codeRow && codeRow.status !== "unused"),
       replayed: true,
     });
+  }
+
+  const badgeId = (env.SELF_CLAIM_BADGE || "").trim();
+  if (!BADGE_ID_RE.test(badgeId)) {
+    return jsonResponse({ ok: false, code: "claim_disabled", error: "Self-service claim is not open." }, 403);
   }
 
   const now = Math.floor(Date.now() / 1000);
