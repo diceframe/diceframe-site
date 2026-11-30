@@ -409,6 +409,150 @@ async function signToken(
   return `${TOKEN_PREFIX}.${payloadSegment}.${b64urlEncode(signature)}`;
 }
 
+/** Constant-time comparison for equal-length byte strings. */
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+interface BadgeTokenPayload {
+  id: string;
+  name: string;
+  badges: string[];
+  iat: number;
+  ed?: Record<string, number>;
+}
+
+/**
+ * Verify a `DFB1.` credential without trusting the current database state.
+ *
+ * Ed25519 signatures are deterministic, so re-signing the exact payload
+ * segment reproduces the signature that was issued with it. A match proves the
+ * private key signed this token, and the token's `id` is therefore an identity
+ * claim we can check against `badge_holders`. Verifying the token's own payload
+ * (instead of re-signing whatever the database holds now) keeps credentials
+ * issued before a serial renumber, a rename or a badge change usable.
+ */
+async function verifyBadgeToken(
+  token: string,
+  privateKeyB64Url: string,
+): Promise<BadgeTokenPayload | null> {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return null;
+  const payloadSegment = parts[1] || "";
+  let parsed: Record<string, unknown>;
+  try {
+    const json = JSON.parse(new TextDecoder().decode(b64urlDecode(payloadSegment)));
+    if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+    parsed = json as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  const id = typeof parsed.id === "string" ? parsed.id.trim() : "";
+  if (!HOLDER_ID_RE.test(id)) return null;
+  if (typeof parsed.name !== "string") return null;
+  if (!Array.isArray(parsed.badges)) return null;
+  if (!parsed.badges.every((badge) => typeof badge === "string" && BADGE_ID_RE.test(badge))) return null;
+  if (!Number.isInteger(parsed.iat)) return null;
+
+  let signature: Uint8Array;
+  try {
+    signature = b64urlDecode(parts[2]);
+  } catch {
+    return null;
+  }
+
+  try {
+    const key = await crypto.subtle.importKey(
+      "pkcs8",
+      b64urlDecode(privateKeyB64Url).buffer as ArrayBuffer,
+      { name: "Ed25519" },
+      false,
+      ["sign"],
+    );
+    const signingInput = new TextEncoder().encode(`${TOKEN_PREFIX}.${payloadSegment}`);
+    const expected = new Uint8Array(await crypto.subtle.sign("Ed25519", key, signingInput));
+    if (!bytesEqual(signature, expected)) return null;
+  } catch {
+    return null;
+  }
+
+  const edRaw = parsed.ed;
+  const ed =
+    edRaw && typeof edRaw === "object" && !Array.isArray(edRaw)
+      ? normalizeEditions(edRaw as Record<string, number>)
+      : undefined;
+  return {
+    id,
+    name: parsed.name,
+    badges: parsed.badges as string[],
+    iat: parsed.iat as number,
+    ...(ed ? { ed } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Self-claim re-fetch: the browser generates the claim secret, the server
+// stores the code sealed with a key derived from it. A retry with the same
+// secret can therefore return the same code even after a lost response, and a
+// leaked database dump never exposes plaintext codes.
+// ---------------------------------------------------------------------------
+
+const CLAIM_SECRET_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+function normalizeClaimSecret(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const secret = raw.trim();
+  return CLAIM_SECRET_RE.test(secret) ? secret : "";
+}
+
+function newClaimSecret(): string {
+  return b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function claimSecretHash(secret: string): Promise<string> {
+  return sha256Hex(`claim-secret:${secret}`);
+}
+
+async function claimCipherKey(secret: string): Promise<CryptoKey> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`diceframe-claim:${secret}`),
+  );
+  return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+async function sealClaimCode(secret: string, code: string): Promise<{ cipher: string; iv: string }> {
+  const key = await claimCipherKey(secret);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv as unknown as BufferSource },
+    key,
+    new TextEncoder().encode(code),
+  );
+  return { cipher: b64urlEncode(new Uint8Array(sealed)), iv: b64urlEncode(iv) };
+}
+
+async function openClaimCode(secret: string, cipher: string, iv: string): Promise<string | null> {
+  try {
+    const key = await claimCipherKey(secret);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64urlDecode(iv) as unknown as BufferSource },
+      key,
+      b64urlDecode(cipher) as unknown as BufferSource,
+    );
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
 /** Raised when an edition serial cannot be allocated; callers answer 503. */
 class EditionUnavailableError extends Error {}
 
@@ -480,21 +624,6 @@ async function ensureHolderEditions(
     }
   }
   return existing;
-}
-
-function extractHolderIdFromToken(token: string): string | null {
-  const parts = token.trim().split(".");
-  if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return null;
-  try {
-    const json = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1]))) as Record<
-      string,
-      unknown
-    >;
-    const id = typeof json.id === "string" ? json.id.trim() : "";
-    return HOLDER_ID_RE.test(id) ? id : null;
-  } catch {
-    return null;
-  }
 }
 
 function jsonResponse(
@@ -579,11 +708,14 @@ async function notifyPrivateReviewIssue(
     badges: string[];
     batch: string;
     isUpdate: boolean;
+    issuedAt?: number;
   },
-): Promise<void> {
+): Promise<boolean> {
   const repo = (env.GITHUB_REVIEW_REPO || "").trim();
   const token = (env.GITHUB_REVIEW_TOKEN || "").trim();
-  if (!repo || !token) return;
+  // Without a review repository there is nowhere to send it; treat the outbox
+  // row as handled instead of retrying forever.
+  if (!repo || !token) return true;
 
   const title = `[待审] ${info.holderId} · ${info.displayName}`;
   const body = [
@@ -594,6 +726,7 @@ async function notifyPrivateReviewIssue(
     `- **badges**: \`${info.badges.join(", ")}\``,
     `- **batch**: \`${info.batch}\``,
     `- **type**: ${info.isUpdate ? "合并/更新铭牌" : "首次兑换"}`,
+    ...(info.issuedAt ? [`- **issued_at**: \`${info.issuedAt}\``] : []),
     "",
     "---",
     "- 评论区回复 **`通过`**（或 `approved`），或给本 Issue 打上 **`approved`** 标签 → 自动审核通过并公开上墙，随后自动关闭 Issue。",
@@ -601,7 +734,7 @@ async function notifyPrivateReviewIssue(
   ].join("\n");
 
   try {
-    await fetch(`https://api.github.com/repos/${repo}/issues`, {
+    const res = await fetch(`https://api.github.com/repos/${repo}/issues`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -616,8 +749,105 @@ async function notifyPrivateReviewIssue(
         labels: ["pending"],
       }),
     });
+    return res.ok;
   } catch {
-    // Non-fatal: D1 still retains wall_status = 'pending' for manual review
+    // Non-fatal: the outbox row stays and a replay retries the notification.
+    return false;
+  }
+}
+
+/**
+ * Deliver pending review notifications for one redemption operation. The row
+ * is written inside the redeem batch and only removed once GitHub accepted the
+ * issue, so a failure after commit (edition allocation, signing, a lost
+ * response) is repaired by the next replay instead of stranding a pending
+ * plaque with no review issue.
+ */
+async function flushReviewOutbox(env: HonorsEnv, opId: string): Promise<void> {
+  if (!env.HONORS_DB || !opId) return;
+  let rows: Array<{
+    op_id: string;
+    holder_id: string;
+    display_name: string;
+    badges_json: string;
+    batch: string;
+    is_update: number;
+    issued_at: number;
+    created_at: number;
+  }>;
+  try {
+    const res = await env.HONORS_DB.prepare(
+      "SELECT op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at FROM honors_review_outbox WHERE op_id = ?",
+    )
+      .bind(opId)
+      .all<{
+        op_id: string;
+        holder_id: string;
+        display_name: string;
+        badges_json: string;
+        batch: string;
+        is_update: number;
+        issued_at: number;
+        created_at: number;
+      }>();
+    rows = res.results || [];
+  } catch (exc) {
+    console.error(`[honors] could not read review outbox for ${opId}`, exc);
+    return;
+  }
+
+  for (const row of rows) {
+    // Claim the row first so two replays cannot both open a review issue.
+    let claimed = 0;
+    try {
+      const deleted = await env.HONORS_DB.prepare(
+        "DELETE FROM honors_review_outbox WHERE op_id = ?",
+      )
+        .bind(row.op_id)
+        .run();
+      claimed = Number(deleted.meta.changes || 0);
+    } catch (exc) {
+      console.error(`[honors] could not claim review outbox row ${row.op_id}`, exc);
+      return;
+    }
+    if (claimed !== 1) continue;
+
+    let badges: string[] = [];
+    try {
+      badges = JSON.parse(row.badges_json) as string[];
+    } catch {
+      badges = [];
+    }
+    const sent = await notifyPrivateReviewIssue(env, {
+      holderId: row.holder_id,
+      displayName: row.display_name,
+      badges,
+      batch: row.batch || "default",
+      isUpdate: Number(row.is_update) === 1,
+      issuedAt: Number(row.issued_at),
+    });
+    if (sent) continue;
+
+    try {
+      await env.HONORS_DB.prepare(
+        "INSERT OR REPLACE INTO honors_review_outbox " +
+          "(op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          row.op_id,
+          row.holder_id,
+          row.display_name,
+          row.badges_json,
+          row.batch,
+          row.is_update,
+          row.issued_at,
+          row.created_at,
+        )
+        .run();
+    } catch (exc) {
+      console.error(`[honors] could not requeue review outbox row ${row.op_id}`, exc);
+    }
   }
 }
 
@@ -681,6 +911,71 @@ function selfClaimStatus(env: HonorsEnv): { badge_id: string; until: number | nu
   return { badge_id: badgeId, until, open };
 }
 
+/**
+ * Re-issue the credential of an already-committed redemption. This is the
+ * replay half of the idempotent redeem protocol: if the HTTP response was lost
+ * after the D1 batch committed, the client retries with the same `redeem_id`
+ * and gets a freshly signed token for the plaque that operation created.
+ */
+async function respondWithExistingHolder(
+  env: HonorsEnv,
+  holderId: string,
+  replayed: boolean,
+  opId?: string,
+): Promise<Response> {
+  if (!env.HONORS_DB || !env.BADGE_PRIVATE_KEY) {
+    return jsonResponse({ ok: false, error: "Honors issuer is not configured." }, 503);
+  }
+  const holder = await env.HONORS_DB.prepare(
+    "SELECT holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ?",
+  )
+    .bind(holderId)
+    .first<HolderRow>();
+  if (!holder || holder.revoked) {
+    return jsonResponse(
+      { ok: false, code: "existing_holder_not_found", error: "Existing honor plaque not found or revoked." },
+      404,
+    );
+  }
+  // A committed pending plaque may still have its review notification queued
+  // (edition/signing failure, lost response); replay repairs it.
+  if (opId) await flushReviewOutbox(env, opId);
+  const badges = JSON.parse(holder.badges_json) as string[];
+  let editions: Record<string, number>;
+  try {
+    editions = await ensureHolderEditions(env.HONORS_DB, holder.holder_id, badges, holder.issued_at);
+  } catch (exc) {
+    console.error(`[honors] edition allocation failed while replaying redeem for ${holder.holder_id}`, exc);
+    return jsonResponse(
+      {
+        ok: false,
+        code: "edition_unavailable",
+        error:
+          "Could not allocate edition serials right now. Your redemption is already recorded — retry this same request in a moment.",
+      },
+      503,
+    );
+  }
+  const token = await signToken(
+    { id: holder.holder_id, name: holder.display_name, badges, iat: holder.issued_at, ed: editions },
+    env.BADGE_PRIVATE_KEY,
+  );
+  return jsonResponse({
+    ok: true,
+    replayed,
+    token,
+    holder: {
+      id: holder.holder_id,
+      name: holder.display_name,
+      badges,
+      editions,
+      is_public: holder.is_public === 1,
+      wall_status: holder.wall_status || "pending",
+      iat: holder.issued_at,
+    },
+  });
+}
+
 async function handleRedeem(
   request: Request,
   env: HonorsEnv,
@@ -722,8 +1017,12 @@ async function handleRedeem(
     );
   }
 
-  const isPublic = body.is_public === false ? 0 : 1;
+  // `null` means "not specified": fresh plaques default to public, merges
+  // preserve whatever the existing plaque already chose.
+  const requestedPublic = typeof body.is_public === "boolean" ? (body.is_public ? 1 : 0) : null;
   const existingToken = typeof body.existing_token === "string" ? body.existing_token.trim() : "";
+  const redeemIdRaw = typeof body.redeem_id === "string" ? body.redeem_id.trim() : "";
+  const redeemId = /^[A-Za-z0-9_-]{8,64}$/.test(redeemIdRaw) ? redeemIdRaw : "";
 
   const codeHash = await sha256Hex(rawCode);
   const codeRow = await env.HONORS_DB.prepare(
@@ -734,6 +1033,25 @@ async function handleRedeem(
 
   if (!codeRow) {
     return jsonResponse({ ok: false, code: "code_not_found", error: "Redemption code not found." }, 404);
+  }
+
+  // Idempotent replay: a client-generated operation id that already completed
+  // returns the same plaque even when the original response never arrived.
+  if (redeemId) {
+    const existingOp = await env.HONORS_DB.prepare(
+      "SELECT op_id, code_hash, holder_id FROM honors_redeem_ops WHERE op_id = ?",
+    )
+      .bind(redeemId)
+      .first<{ op_id: string; code_hash: string; holder_id: string | null }>();
+    if (existingOp) {
+      if (existingOp.code_hash !== codeHash || !existingOp.holder_id) {
+        return jsonResponse(
+          { ok: false, code: "redeem_conflict", error: "This redemption id belongs to a different code." },
+          409,
+        );
+      }
+      return respondWithExistingHolder(env, existingOp.holder_id, true, redeemId);
+    }
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -782,21 +1100,33 @@ async function handleRedeem(
     );
   }
 
-  const newBadges = JSON.parse(codeRow.badge_ids_json) as string[];
+let newBadges: string[];
+  try {
+    newBadges = JSON.parse(codeRow.badge_ids_json) as string[];
+  } catch {
+    return jsonResponse({ ok: false, code: "invalid_code", error: "This redemption code is malformed." }, 400);
+  }
+  if (!Array.isArray(newBadges) || !newBadges.length || !newBadges.every((badge) => typeof badge === "string" && BADGE_ID_RE.test(badge))) {
+    return jsonResponse({ ok: false, code: "invalid_code", error: "This redemption code has no valid badges." }, 400);
+  }
+  newBadges = dedupeBadges([newBadges]);
 
+  // The old credential is verified against the payload it was issued with, not
+  // against whatever the database holds today. That is what keeps a code valid
+  // across a serial renumber, a rename or an edition backfill.
   let holderRow: HolderRow | null = null;
   if (existingToken) {
-    const existingHolderId = extractHolderIdFromToken(existingToken);
-    if (!existingHolderId) {
+    const verified = await verifyBadgeToken(existingToken, env.BADGE_PRIVATE_KEY);
+    if (!verified) {
       return jsonResponse(
-        { ok: false, code: "invalid_existing_token", error: "Existing credential format is invalid." },
-        400,
+        { ok: false, code: "invalid_existing_token", error: "Existing credential signature verification failed." },
+        403,
       );
     }
     const candidate = await env.HONORS_DB.prepare(
       "SELECT seq, holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ? AND revoked = 0",
     )
-      .bind(existingHolderId)
+      .bind(verified.id)
       .first<HolderRow>();
     if (!candidate) {
       return jsonResponse(
@@ -804,43 +1134,38 @@ async function handleRedeem(
         404,
       );
     }
-    const candidateBadges = JSON.parse(candidate.badges_json) as string[];
-    const candidateEditions = await loadHolderEditions(env.HONORS_DB, candidate.holder_id);
-    const [expectedWithEd, expectedLegacy] = await Promise.all([
-      signToken(
-        {
-          id: candidate.holder_id,
-          name: candidate.display_name,
-          badges: candidateBadges,
-          iat: candidate.issued_at,
-          ed: candidateEditions,
-        },
-        env.BADGE_PRIVATE_KEY,
-      ),
-      signToken(
-        {
-          id: candidate.holder_id,
-          name: candidate.display_name,
-          badges: candidateBadges,
-          iat: candidate.issued_at,
-        },
-        env.BADGE_PRIVATE_KEY,
-      ),
-    ]);
-    if (existingToken !== expectedWithEd && existingToken !== expectedLegacy) {
+    // Bind the credential to the plaque's creation version. Even if a holder id
+    // were ever reused, a token signed for the earlier plaque carries a
+    // different `iat` and cannot authorize the new one.
+    if (Number(verified.iat) !== Number(candidate.issued_at)) {
       return jsonResponse(
-        { ok: false, code: "invalid_existing_token", error: "Existing credential signature verification failed." },
+        { ok: false, code: "invalid_existing_token", error: "Existing credential does not match this plaque." },
         403,
       );
     }
     holderRow = candidate;
   }
 
+  const opId = redeemId || b64urlEncode(crypto.getRandomValues(new Uint8Array(18)));
+  // Per-attempt nonce: every guarded statement must match the op row created by
+  // *this* attempt. A retry that loses the race to another attempt can never
+  // match the other attempt's row, so the whole batch stays a no-op.
+  const opToken = b64urlEncode(crypto.getRandomValues(new Uint8Array(18)));
+
   let finalHolderId: string;
-  let finalBadges: string[];
-  let finalIssuedAt: number;
-  let wallStatus: "pending" | "approved" | "private";
-  let shouldNotifyReview = false;
+  let nextSeq = 0;
+  if (holderRow) {
+    finalHolderId = holderRow.holder_id;
+  } else {
+    const maxRow = await env.HONORS_DB.prepare(
+      "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'badge_holders'), 0) AS last_seq, " +
+        "COALESCE((SELECT MAX(seq) FROM badge_holders), 0) AS max_seq",
+    ).first<{ last_seq: number; max_seq: number }>();
+    // sqlite_sequence never shrinks, so a physically deleted last plaque does
+    // not hand its id to the next holder.
+    nextSeq = Math.max(Number(maxRow?.last_seq || 0), Number(maxRow?.max_seq || 0)) + 1;
+    finalHolderId = `DF-${String(nextSeq).padStart(4, "0")}`;
+  }
 
   // Multi-use campaign codes enforce 1 claim per holder / per IP (for fresh plaques)
   // and never flood the public honors wall review queue.
@@ -870,101 +1195,277 @@ async function handleRedeem(
     }
   }
 
-  async function consumeCode(holderIdForSingle: string): Promise<boolean> {
-    if (!env.HONORS_DB) return false;
-    if (!isMultiUse) {
-      const claimResult = await env.HONORS_DB.prepare(
-        "UPDATE redemption_codes SET status = 'claimed', used_count = 1, holder_id = ?, claimed_at = ? WHERE code_hash = ? AND status = 'unused'",
-      )
-        .bind(holderIdForSingle, now, codeHash)
-        .run();
-      return Boolean(claimResult.meta.changes);
+  // Every write of a redemption happens in one D1 batch. The operation row is
+  // inserted only while the code is still redeemable (and the campaign claimant
+  // has no claim yet); each later write is guarded on that row, so a lost race
+  // makes the whole batch a no-op instead of consuming a code for nothing.
+  const buildStatements = (): D1PreparedStatementLike[] => {
+    const db = env.HONORS_DB as D1DatabaseLike;
+    const statements: D1PreparedStatementLike[] = [];
+    const opGuard = isMultiUse
+      ? "EXISTS (SELECT 1 FROM redemption_codes c WHERE c.code_hash = ? AND c.status != 'disabled' AND (c.max_uses = 0 OR c.used_count < c.max_uses)) " +
+        "AND NOT EXISTS (SELECT 1 FROM campaign_code_claims k WHERE k.code_hash = ? AND k.claimant_hash = ?)"
+      : "EXISTS (SELECT 1 FROM redemption_codes c WHERE c.code_hash = ? AND c.status = 'unused')";
+    const opArgs: unknown[] = isMultiUse
+      ? [opId, opToken, codeHash, finalHolderId, now, codeHash, codeHash, campaignClaimantHash]
+      : [opId, opToken, codeHash, finalHolderId, now, codeHash];
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO honors_redeem_ops (op_id, op_token, code_hash, holder_id, created_at) SELECT ?, ?, ?, ?, ? WHERE ${opGuard}`,
+        )
+        .bind(...opArgs),
+    );
+
+    if (isMultiUse) {
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO campaign_code_claims (code_hash, claimant_hash, claimed_at) " +
+              "SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(codeHash, campaignClaimantHash, now, opId, opToken),
+      );
     }
-    const claimResult = await env.HONORS_DB.prepare(
-      "UPDATE redemption_codes SET used_count = used_count + 1, status = CASE WHEN max_uses > 0 AND used_count + 1 >= max_uses THEN 'claimed' ELSE 'unused' END, claimed_at = ? WHERE code_hash = ? AND status != 'disabled' AND (max_uses = 0 OR used_count < max_uses)",
-    )
-      .bind(now, codeHash)
-      .run();
-    if (!claimResult.meta.changes) return false;
-    await env.HONORS_DB.prepare(
-      "INSERT OR IGNORE INTO campaign_code_claims (code_hash, claimant_hash, claimed_at) VALUES (?, ?, ?)",
-    )
-      .bind(codeHash, campaignClaimantHash, now)
-      .run();
-    return true;
+
+    if (holderRow) {
+      // The badge set is merged in SQL so two concurrent redemptions of
+      // different personal codes both keep their badge: whoever writes second
+      // unions into the row as it stands, instead of overwriting a stale copy.
+      statements.push(
+        db
+          .prepare(
+            "UPDATE badge_holders SET display_name = ?, badges_json = (" +
+              "SELECT json_group_array(value) FROM (" +
+              "SELECT DISTINCT value FROM (" +
+              "SELECT value FROM json_each(badge_holders.badges_json) " +
+              "UNION ALL SELECT value FROM json_each(?)" +
+              ") ORDER BY value))" +
+              ", is_public = COALESCE(?, is_public)" +
+              ", wall_status = CASE WHEN COALESCE(?, is_public) = 0 THEN 'private' " +
+              "WHEN wall_status = 'approved' AND display_name = ? THEN 'approved' ELSE 'pending' END" +
+              ", updated_at = ? WHERE holder_id = ? AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(
+            displayName,
+            JSON.stringify(newBadges),
+            requestedPublic,
+            requestedPublic,
+            displayName,
+            now,
+            finalHolderId,
+            opId,
+            opToken,
+          ),
+      );
+    } else {
+      const effectivePublic = isMultiUse ? 0 : requestedPublic ?? 1;
+      const wallStatus = effectivePublic === 1 ? "pending" : "private";
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO badge_holders (seq, holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at) " +
+              "SELECT ?, ?, ?, ?, ?, ?, 0, ?, ? WHERE EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(
+            nextSeq,
+            finalHolderId,
+            displayName,
+            JSON.stringify(newBadges),
+            effectivePublic,
+            wallStatus,
+            now,
+            now,
+            opId,
+            opToken,
+          ),
+      );
+    }
+
+    if (isMultiUse) {
+      statements.push(
+        db
+          .prepare(
+            "UPDATE redemption_codes SET used_count = used_count + 1, " +
+              "status = CASE WHEN max_uses > 0 AND used_count + 1 >= max_uses THEN 'claimed' ELSE 'unused' END, " +
+              "claimed_at = ? WHERE code_hash = ? AND status != 'disabled' " +
+              "AND (max_uses = 0 OR used_count < max_uses) " +
+              "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(now, codeHash, opId, opToken),
+      );
+    } else {
+      statements.push(
+        db
+          .prepare(
+            "UPDATE redemption_codes SET status = 'claimed', used_count = 1, holder_id = ?, claimed_at = ? " +
+              "WHERE code_hash = ? AND status = 'unused' " +
+              "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(finalHolderId, now, codeHash, opId, opToken),
+      );
+    }
+
+    for (const badgeId of newBadges) {
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO badge_editions (badge_id, holder_id, edition_no, awarded_at) " +
+              "SELECT ?, ?, (SELECT COALESCE(MAX(edition_no), 0) + 1 FROM badge_editions WHERE badge_id = ?), ? " +
+              "WHERE EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?) " +
+              "AND NOT EXISTS (SELECT 1 FROM badge_editions WHERE badge_id = ? AND holder_id = ?)",
+          )
+          .bind(badgeId, finalHolderId, badgeId, now, opId, opToken, badgeId, finalHolderId),
+      );
+    }
+
+    // Queue the review issue inside the same transaction. The row is only
+    // created for a pending, non-self-claim plaque, and it is removed after
+    // GitHub accepts the issue; a replay retries a row left behind.
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO honors_review_outbox " +
+            "(op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at) " +
+            "SELECT ?, h.holder_id, h.display_name, h.badges_json, ?, ?, h.issued_at, ? " +
+            "FROM badge_holders h " +
+            "WHERE h.holder_id = ? AND h.wall_status = 'pending' AND ? = 0 " +
+            "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+        )
+        .bind(
+          opId,
+          codeRow.batch || "default",
+          holderRow ? 1 : 0,
+          now,
+          finalHolderId,
+          selfClaimBatch ? 1 : 0,
+          opId,
+          opToken,
+        ),
+    );
+    return statements;
+  };
+
+  let batchResults: D1ResultLike[] = [];
+  let batchFailed = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      batchResults = await env.HONORS_DB.batch(buildStatements());
+      batchFailed = false;
+      break;
+    } catch (exc) {
+      batchFailed = true;
+      // A concurrent retry of the same operation can beat us to the op row;
+      // then the replay path hands back the same plaque.
+      if (redeemId) {
+        const existingOp = await env.HONORS_DB.prepare(
+          "SELECT op_id, code_hash, holder_id FROM honors_redeem_ops WHERE op_id = ?",
+        )
+          .bind(redeemId)
+          .first<{ op_id: string; code_hash: string; holder_id: string | null }>();
+        if (existingOp && existingOp.code_hash === codeHash && existingOp.holder_id) {
+          return respondWithExistingHolder(env, existingOp.holder_id, true, redeemId);
+        }
+      }
+      const message = exc instanceof Error ? exc.message : String(exc);
+      if (!holderRow && /UNIQUE constraint failed: badge_holders/i.test(message)) {
+        // Another redemption took the plaque id we computed. Recompute and retry.
+        const maxRow = await env.HONORS_DB.prepare(
+          "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'badge_holders'), 0) AS last_seq, " +
+            "COALESCE((SELECT MAX(seq) FROM badge_holders), 0) AS max_seq",
+        ).first<{ last_seq: number; max_seq: number }>();
+        nextSeq = Math.max(Number(maxRow?.last_seq || 0), Number(maxRow?.max_seq || 0)) + 1;
+        finalHolderId = `DF-${String(nextSeq).padStart(4, "0")}`;
+        continue;
+      }
+      console.error("[honors] redeem batch failed", exc);
+      break;
+    }
   }
 
-  if (holderRow) {
-    finalHolderId = holderRow.holder_id;
-    const prevBadges = JSON.parse(holderRow.badges_json) as string[];
-    finalBadges = dedupeBadges([prevBadges, newBadges]);
-    finalIssuedAt = holderRow.issued_at;
+  if (batchFailed) {
+    return jsonResponse(
+      { ok: false, code: "redeem_failed", error: "Could not complete the redemption right now. Please try again." },
+      503,
+    );
+  }
 
-    // Keep already-approved status only if display name is unchanged and still public.
-    const unchangedApproved =
-      isPublic === 1 &&
-      holderRow.wall_status === "approved" &&
-      holderRow.display_name === displayName;
-    // Merging into an existing plaque: the holder already proved ownership via
-    // their previous credential, so the code type does not matter — campaign
-    // codes follow the same wall review flow as personal codes here. The
-    // "never enqueue review" rule only covers fresh plaques created by
-    // campaign codes (the branch below).
-    wallStatus = isPublic === 0 ? "private" : unchangedApproved ? "approved" : "pending";
-    // Self-claim codes never open a per-item review issue; the daily digest lists them.
-    shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
-
-    const consumed = await consumeCode(finalHolderId);
-    if (!consumed) {
+  const consumeIndex = isMultiUse ? 3 : 2;
+  const opChanges = Number(batchResults[0]?.meta?.changes || 0);
+  const consumeChanges = Number(batchResults[consumeIndex]?.meta?.changes || 0);
+  if (opChanges !== 1 || consumeChanges !== 1) {
+    // Nothing was written by *this* attempt (the nonce guards no-opped). If a
+    // concurrent attempt already completed the same operation, replay it.
+    if (redeemId) {
+      const existingOp = await env.HONORS_DB.prepare(
+        "SELECT code_hash, holder_id FROM honors_redeem_ops WHERE op_id = ?",
+      )
+        .bind(redeemId)
+        .first<{ code_hash: string; holder_id: string | null }>();
+      if (existingOp && existingOp.code_hash === codeHash && existingOp.holder_id) {
+        return respondWithExistingHolder(env, existingOp.holder_id, true, redeemId);
+      }
+    }
+    // Explain why.
+    if (isMultiUse) {
+      const latest = await env.HONORS_DB.prepare(
+        "SELECT status, max_uses, used_count FROM redemption_codes WHERE code_hash = ?",
+      )
+        .bind(codeHash)
+        .first<{ status: string; max_uses: number; used_count: number }>();
+      if (
+        latest &&
+        latest.status !== "disabled" &&
+        Number(latest.max_uses || 0) > 0 &&
+        Number(latest.used_count || 0) >= Number(latest.max_uses)
+      ) {
+        return jsonResponse(
+          { ok: false, code: "code_exhausted", error: "This campaign code has reached its redemption limit." },
+          409,
+        );
+      }
       return jsonResponse(
-        {
-          ok: false,
-          code: isMultiUse ? "code_exhausted" : "code_already_claimed",
-          error: isMultiUse ? "This campaign code has reached its redemption limit." : "Redemption code already claimed.",
-        },
+        { ok: false, code: "already_claimed_campaign", error: "You have already redeemed this event code." },
         409,
       );
     }
+    return jsonResponse(
+      {
+        ok: false,
+        code: "code_already_claimed",
+        error: "This redemption code has already been claimed. Use Recover to retrieve your credential.",
+      },
+      409,
+    );
+  }
 
-    await env.HONORS_DB.prepare(
-      "UPDATE badge_holders SET display_name = ?, badges_json = ?, is_public = ?, wall_status = ?, updated_at = ? WHERE holder_id = ?",
-    )
-      .bind(displayName, JSON.stringify(finalBadges), isPublic, wallStatus, now, finalHolderId)
-      .run();
+  const finalRow = await env.HONORS_DB.prepare(
+    "SELECT holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at FROM badge_holders WHERE holder_id = ?",
+  )
+    .bind(finalHolderId)
+    .first<HolderRow>();
+  if (!finalRow || finalRow.revoked) {
+    return jsonResponse(
+      { ok: false, code: "existing_holder_not_found", error: "Existing honor plaque not found or revoked." },
+      404,
+    );
+  }
+  let finalBadges: string[];
+  try {
+    finalBadges = JSON.parse(finalRow.badges_json) as string[];
+  } catch {
+    finalBadges = newBadges;
+  }
+  const wallStatus = finalRow.wall_status || (finalRow.is_public === 1 ? "pending" : "private");
+
+  // Deliver the review notification queued in the batch now, before the
+  // fallible edition/signing work. If the send fails, the outbox row stays and
+  // the same redeem_id replays it later.
+  const flushPromise = flushReviewOutbox(env, opId);
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(flushPromise);
   } else {
-    finalBadges = dedupeBadges([newBadges]);
-    finalIssuedAt = now;
-    // Multi-use campaign codes never enqueue public wall review issues.
-    const effectivePublic = isMultiUse ? 0 : isPublic;
-    wallStatus = effectivePublic === 1 ? "pending" : "private";
-    shouldNotifyReview = wallStatus === "pending" && !selfClaimBatch;
-
-    const tempId = `TMP-${crypto.randomUUID().slice(0, 12)}`;
-    const insertRes = await env.HONORS_DB.prepare(
-      "INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, revoked, issued_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
-    )
-      .bind(tempId, displayName, JSON.stringify(finalBadges), effectivePublic, wallStatus, finalIssuedAt, now)
-      .run();
-
-    const seq = Number(insertRes.meta.last_row_id || 1);
-    finalHolderId = `DF-${String(seq).padStart(4, "0")}`;
-
-    await env.HONORS_DB.prepare("UPDATE badge_holders SET holder_id = ? WHERE seq = ?")
-      .bind(finalHolderId, seq)
-      .run();
-
-    const consumed = await consumeCode(finalHolderId);
-    if (!consumed) {
-      await env.HONORS_DB.prepare("DELETE FROM badge_holders WHERE seq = ?").bind(seq).run();
-      return jsonResponse(
-        {
-          ok: false,
-          code: isMultiUse ? "code_exhausted" : "code_already_claimed",
-          error: isMultiUse ? "This campaign code has reached its redemption limit." : "Redemption code already claimed.",
-        },
-        409,
-      );
-    }
+    await flushPromise;
   }
 
   // Store the moderation result computed at the door. Best effort on purpose:
@@ -977,58 +1478,49 @@ async function handleRedeem(
     // column absent before migration; ignore.
   }
 
-
   let editions: Record<string, number>;
   try {
+    // The batch already allocated serials for the incoming badges; this fills
+    // in any older badge that predates the editions feature. A failure here is
+    // recoverable: the same redeem_id replays into the committed plaque.
     editions = await ensureHolderEditions(env.HONORS_DB, finalHolderId, finalBadges, now);
   } catch (exc) {
-    // The code was already consumed, so the plaque exists: Recover with the
-    // same personal code retries the serial allocation safely.
     console.error(`[honors] edition allocation failed during redeem for ${finalHolderId}`, exc);
     return jsonResponse(
       {
         ok: false,
         code: "edition_unavailable",
         error:
-          "Could not allocate edition serials right now. Your code has been redeemed — use Recover on this page with the same code to get your plaque.",
+          "Could not allocate edition serials right now. Your redemption is already recorded — retry this same request in a moment.",
       },
       503,
     );
   }
 
   const token = await signToken(
-    { id: finalHolderId, name: displayName, badges: finalBadges, iat: finalIssuedAt, ed: editions },
+    {
+      id: finalHolderId,
+      name: finalRow.display_name,
+      badges: finalBadges,
+      iat: finalRow.issued_at,
+      ed: editions,
+    },
     env.BADGE_PRIVATE_KEY,
   );
-
-  if (shouldNotifyReview) {
-    const notifyPromise = notifyPrivateReviewIssue(env, {
-      holderId: finalHolderId,
-      displayName,
-      badges: finalBadges,
-      batch: codeRow.batch || "default",
-      isUpdate: Boolean(holderRow),
-    });
-    if (ctx?.waitUntil) {
-      ctx.waitUntil(notifyPromise);
-    } else {
-      await notifyPromise;
-    }
-  }
 
   return jsonResponse({
     ok: true,
     token,
     holder: {
       id: finalHolderId,
-      name: displayName,
+      name: finalRow.display_name,
       badges: finalBadges,
       editions,
       // Reflect the real post-redeem state: merges from private plaques and
       // campaign fresh plaques stay private even though isPublic was requested.
       is_public: wallStatus !== "private",
       wall_status: wallStatus,
-      iat: finalIssuedAt,
+      iat: finalRow.issued_at,
     },
   });
 }
@@ -1196,6 +1688,8 @@ async function handleHonorsWall(
   const counterIds = catalog.filter((b) => b.wall_mode === "counter").map((b) => b.id);
 
   // 1. Fetch revoked list, active public campaigns, and counter aggregates in parallel (all indexed).
+  // Failures are NOT degraded to empty data: a broken counter or campaign query
+  // must not render as "0 badges" or "no live event" on the wall.
   const counterQuery = counterIds.length
     ? env.HONORS_DB.prepare(
         `SELECT e.badge_id, COUNT(*) AS cnt
@@ -1209,7 +1703,6 @@ async function handleHonorsWall(
       )
         .bind(...counterIds)
         .all<{ badge_id: string; cnt: number }>()
-        .catch(() => ({ results: [] as Array<{ badge_id: string; cnt: number }> }))
     : Promise.resolve({ results: [] as Array<{ badge_id: string; cnt: number }> });
 
   const campaignsQuery = env.HONORS_DB.prepare(
@@ -1220,8 +1713,7 @@ async function handleHonorsWall(
      LIMIT 6`,
   )
     .bind(now)
-    .all<CampaignRow>()
-    .catch(() => ({ results: [] as CampaignRow[] }));
+    .all<CampaignRow>();
 
   const revokedQuery = env.HONORS_DB.prepare(
     "SELECT holder_id FROM badge_holders WHERE revoked = 1",
@@ -1285,13 +1777,27 @@ async function handleHonorsWall(
         .bind(...whereParams, ...orderParams, limit, offset)
         .all<Pick<HolderRow, "holder_id" | "display_name" | "badges_json">>();
 
-  const [revokedRes, campaignsRes, counterRes, totalRow, pageRes] = await Promise.all([
-    revokedQuery,
-    campaignsQuery,
-    counterQuery,
-    totalQuery,
-    pageQuery,
-  ]);
+  let wallData: [
+    { results?: Array<Pick<HolderRow, "holder_id">> },
+    { results?: CampaignRow[] },
+    { results?: Array<{ badge_id: string; cnt: number }> },
+    { total: number } | null,
+    { results?: Array<Pick<HolderRow, "holder_id" | "display_name" | "badges_json">> },
+  ];
+  try {
+    wallData = await Promise.all([revokedQuery, campaignsQuery, counterQuery, totalQuery, pageQuery]);
+  } catch (exc) {
+    console.error("[honors] wall statistics/campaign query failed", exc);
+    return jsonResponse(
+      {
+        ok: false,
+        code: "wall_unavailable",
+        error: "Community honors data is temporarily unavailable. Please try again shortly.",
+      },
+      503,
+    );
+  }
+  const [revokedRes, campaignsRes, counterRes, totalRow, pageRes] = wallData;
 
   const counters: Record<string, number> = {};
   for (const cRow of counterRes.results || []) {
@@ -1837,6 +2343,55 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
   const gate = await requireTurnstile(request, body, env);
   if (gate) return gate;
 
+  const rawSecret = typeof body.claim_secret === "string" ? body.claim_secret.trim() : "";
+  const normalizedSecret = normalizeClaimSecret(rawSecret);
+  if (rawSecret && !normalizedSecret) {
+    return jsonResponse(
+      { ok: false, code: "invalid_claim_secret", error: "Invalid claim secret." },
+      400,
+    );
+  }
+  const secret = normalizedSecret || newClaimSecret();
+  const secretHash = await claimSecretHash(secret);
+
+  // A retry (or a new device) that presents the same secret gets the same
+  // code back, even after a lost HTTP response. The secret is the credential;
+  // the requesting IP is irrelevant for re-fetch, so a shared network cannot
+  // read someone else's code.
+  const storedClaim = await env.HONORS_DB.prepare(
+    "SELECT badge_id, code_cipher, code_iv, secret_hash FROM honors_claim_secrets WHERE secret_hash = ?",
+  )
+    .bind(secretHash)
+    .first<{ badge_id: string; code_cipher: string; code_iv: string; secret_hash: string }>();
+  if (storedClaim) {
+    if (storedClaim.badge_id !== badgeId) {
+      return jsonResponse(
+        { ok: false, code: "claim_secret_mismatch", error: "This claim secret belongs to another badge." },
+        400,
+      );
+    }
+    const recovered = await openClaimCode(secret, storedClaim.code_cipher, storedClaim.code_iv);
+    if (!recovered) {
+      console.error("[honors] stored self-claim code could not be opened");
+      return jsonResponse(
+        { ok: false, code: "claim_failed", error: "Could not re-open the issued code. Please contact us." },
+        500,
+      );
+    }
+    const codeRow = await env.HONORS_DB.prepare(
+      "SELECT status FROM redemption_codes WHERE code_hash = ?",
+    )
+      .bind(await sha256Hex(recovered))
+      .first<{ status: string }>();
+    return jsonResponse({
+      ok: true,
+      code: recovered,
+      claim_secret: secret,
+      used: Boolean(codeRow && codeRow.status !== "unused"),
+      replayed: true,
+    });
+  }
+
   const now = Math.floor(Date.now() / 1000);
   const untilRaw = (env.SELF_CLAIM_UNTIL || "").trim();
   const until = untilRaw && Number.isFinite(Number(untilRaw)) ? Number(untilRaw) : null;
@@ -1874,13 +2429,15 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
   // redeemable, so no `expires_at` is written here.
   const code = `DF-${randomCode(16)}`;
   // A claim row's `created_at` carries a per-request stamp (microsecond
-  // resolution, random sub-second part) instead of whole seconds: statement 2
-  // below has to address exactly the row statement 1 inserted in *this* batch,
-  // never an earlier claim by the same person that shares the same second.
+  // resolution, random sub-second part) instead of whole seconds: the code and
+  // secret statements below have to address exactly the row the first
+  // statement inserted in *this* batch, never an earlier claim by the same
+  // person that shares the same second.
   const claimStamp = now * 1_000_000 + Math.floor(Math.random() * 1_000_000);
   const codeHash = await sha256Hex(code);
+  const sealed = await sealClaimCode(secret, code);
   try {
-    const [claimResult, codeResult] = await env.HONORS_DB.batch([
+    const [claimResult, codeResult, secretResult] = await env.HONORS_DB.batch([
       // 1. Record the claim, but only while the badge is under its cap. The
       //    (claimant_hash, badge_id) primary key is the per-person lock.
       env.HONORS_DB.prepare(
@@ -1895,8 +2452,30 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
           "SELECT ?, ?, 'self_claim', 'unused', ?, 1, 0 " +
           "WHERE EXISTS (SELECT 1 FROM honors_self_claims WHERE claimant_hash = ? AND badge_id = ? AND created_at = ?)",
       ).bind(codeHash, JSON.stringify([badgeId]), now, claimantHash, badgeId, claimStamp),
+      // 3. Store the sealed code under a hash of the browser-generated secret.
+      //    A later retry with the same secret can reopen exactly this code; the
+      //    database alone never holds it in plaintext.
+      env.HONORS_DB.prepare(
+        "INSERT INTO honors_claim_secrets (claimant_hash, badge_id, secret_hash, code_cipher, code_iv, created_at) " +
+          "SELECT ?, ?, ?, ?, ?, ? " +
+          "WHERE EXISTS (SELECT 1 FROM honors_self_claims WHERE claimant_hash = ? AND badge_id = ? AND created_at = ?)",
+      ).bind(
+        claimantHash,
+        badgeId,
+        secretHash,
+        sealed.cipher,
+        sealed.iv,
+        now,
+        claimantHash,
+        badgeId,
+        claimStamp,
+      ),
     ]);
-    if (Number(claimResult?.meta?.changes || 0) !== 1 || Number(codeResult?.meta?.changes || 0) !== 1) {
+    if (
+      Number(claimResult?.meta?.changes || 0) !== 1 ||
+      Number(codeResult?.meta?.changes || 0) !== 1 ||
+      Number(secretResult?.meta?.changes || 0) !== 1
+    ) {
       return jsonResponse(
         { ok: false, code: "claim_full", error: "All available claims have been taken." },
         409,
@@ -1913,7 +2492,7 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
     console.error("[honors] self-claim could not issue a code", exc);
     return jsonResponse({ ok: false, code: "claim_failed", error: "Could not issue a code right now." }, 500);
   }
-  return jsonResponse({ ok: true, code });
+  return jsonResponse({ ok: true, code, claim_secret: secret });
 }
 
 async function handleBadgeImage(id: string, env: HonorsEnv): Promise<Response> {
