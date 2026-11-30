@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import {
   HONORS_API_BASE,
@@ -374,6 +374,19 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   // Claims and dismissals live in localStorage, so a campaign's banner goes away on this device.
   const [claimState, setClaimState] = useState(readCampaignClaimState);
   const [campaignStripExpanded, setCampaignStripExpanded] = useState(false);
+
+  const resultRef = useRef<HTMLDivElement | null>(null);
+  // The result card renders below the form; without this the holder can miss
+  // that a code was issued at all. Scroll it into view after a successful call.
+  useEffect(() => {
+    if (!result) return;
+    const node = resultRef.current;
+    if (!node) return;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }, [result]);
 
   const visibleCampaigns = useMemo(
     () =>
@@ -998,7 +1011,10 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
 
             {/* Result Card — Solid Deep Jewel Navy for High Contrast & Collectible Feel */}
             {result && (
-              <div className="space-y-4 rounded-2xl border border-[#b8923f] bg-[#0c1b2c] p-6 text-[#f2f6f7] shadow-lg">
+              <div
+                ref={resultRef}
+                className="scroll-mt-24 space-y-4 rounded-2xl border border-[#b8923f] bg-[#0c1b2c] p-6 text-[#f2f6f7] shadow-lg"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-3.5">
                   <h2 className="m-0 font-[var(--font-title)] text-lg font-semibold text-[#f8df9b]">
                     {t.resultTitle}
