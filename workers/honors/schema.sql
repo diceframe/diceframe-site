@@ -84,6 +84,30 @@ CREATE TABLE IF NOT EXISTS honors_self_claims (
   PRIMARY KEY (claimant_hash, badge_id)
 );
 
+-- Idempotent redemption: one row per client-generated operation id. The row,
+-- the consumed code, the plaque change and the new edition rows commit in a
+-- single D1 batch, so a retry can return the same plaque instead of consuming
+-- the code twice.
+CREATE TABLE IF NOT EXISTS honors_redeem_ops (
+  op_id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  holder_id TEXT,
+  created_at INTEGER NOT NULL
+);
+
+-- Self-claim codes sealed with a key derived from the browser-generated claim
+-- secret. Only the secret's SHA-256 is stored; D1 never holds the code in
+-- plaintext, and a retry with the same secret can reopen it.
+CREATE TABLE IF NOT EXISTS honors_claim_secrets (
+  claimant_hash TEXT NOT NULL,
+  badge_id TEXT NOT NULL,
+  secret_hash TEXT NOT NULL,
+  code_cipher TEXT NOT NULL,
+  code_iv TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (claimant_hash, badge_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked
   ON badge_holders(is_public, revoked, seq DESC);
 
@@ -95,6 +119,12 @@ CREATE INDEX IF NOT EXISTS idx_badge_editions_holder
 
 CREATE INDEX IF NOT EXISTS idx_codes_status_batch
   ON redemption_codes(status, batch);
+
+CREATE INDEX IF NOT EXISTS idx_honors_redeem_ops_code
+  ON honors_redeem_ops(code_hash);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_honors_claim_secrets_hash
+  ON honors_claim_secrets(secret_hash);
 
 CREATE INDEX IF NOT EXISTS idx_honors_submissions_ip_time
   ON honors_submissions(ip_hash, created_at);

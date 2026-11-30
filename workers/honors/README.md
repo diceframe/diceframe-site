@@ -30,24 +30,49 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 线上库的 DDL 变更一律走 `workers/honors/migrations/`，按文件名顺序执行：
 
 - `0001_baseline.sql`：接入迁移体系时的 `schema.sql` 快照（此后的结构变更只走后面的迁移文件，**不要**把新列补进基线：新库会先由基线建表，再由后续迁移重复加列而失败）；
-- `0002_renumber_badge_editions.sql`：序号全量重排 + 旧持有者回填（见文件头说明）；
-- `2026-11-29-flagged-and-blocked-terms.sql`：`badge_holders.flagged`、`honors_blocked_terms`、`honors_self_claims`。
+- `0002_renumber_badge_editions.sql`：**只回填缺失的序号行**，不再重排已签发序号（旧序号会破坏已发出的 `DFB1.` 凭据，详见文件头）；
+- `2026-11-29-flagged-and-blocked-terms.sql`：`badge_holders.flagged`、`honors_blocked_terms`、`honors_self_claims`；
+- `2026-11-30-editions-backfill.sql`：可重复执行的序号补缺（给已经执行过旧版 0002 的库兜底，无缺失时不写入）；
+- `2026-11-30-redeem-operations.sql`：`honors_redeem_ops`（兑换幂等）与 `honors_claim_secrets`（自助领取码可重取）。
 
 规则：
 
-1. **凡是改了 `schema.sql`，必须同时新增一份迁移**（`000N_<说明>.sql`），语句之间用
-   `--> statement-breakpoint` 分隔；`schema.sql` 只作为新库的完整结构参考。
-2. 已有数据库首次接入迁移体系时，先登记基线再应用后续迁移：
+1. **凡是改了 `schema.sql`，必须同时新增一份迁移**（按文件名排序，例如
+   `2026-11-30-<说明>.sql`），语句之间用 `--> statement-breakpoint` 分隔；
+   `schema.sql` 只作为新库的完整结构参考，**不要**拿它去“初始化/修复”一个已经有数据的库。
+2. 应用前先备份，并先看迁移历史和实际结构：
 
    ```bash
-   npx wrangler d1 migrations list HONORS_DB --remote      # 先看有哪些待执行（执行前先备份）
+   npx wrangler d1 export HONORS_DB --remote --output honors-backup.sql
+   npx wrangler d1 migrations list HONORS_DB --remote
+   npx wrangler d1 execute diceframe-honors --remote --command "SELECT * FROM d1_migrations"
+   npx wrangler d1 execute diceframe-honors --remote --command "PRAGMA table_info(badge_holders)"
+   npx wrangler d1 execute diceframe-honors --remote --command "PRAGMA table_info(honors_self_claims)"
+   npx wrangler d1 execute diceframe-honors --remote --command "SELECT name FROM sqlite_master WHERE type IN ('table','index')"
+   ```
+3. **接管既有库（曾经手工执行过 DDL）**：如果 `flagged` 等对象已经存在，但
+   `d1_migrations` 里没有对应记录，直接 `migrations apply` 会因 `duplicate column name`
+   或重复对象失败。先逐项核对：
+   - 迁移文件里的每个对象都**已经**存在（列、表、索引全部对照）；
+   - `d1_migrations` 的列结构（不同 wrangler 版本可能是 `id/name/applied_at`）。
+
+   确认后把该文件名登记为已执行，再继续应用后续迁移（不要无条件忽略错误，也不要直接重跑旧版 0002）：
+
+   ```bash
+   npx wrangler d1 execute diceframe-honors --remote --command "INSERT INTO d1_migrations (name) VALUES ('2026-11-29-flagged-and-blocked-terms.sql')"
    npx wrangler d1 migrations apply HONORS_DB --remote
    ```
 
-   （0001 全部是 `CREATE ... IF NOT EXISTS`，对线上库幂等。）
-3. 部署后核对线上结构与 `schema.sql` 一致：
+   若发现旧库缺少基线里的其它列/索引，`CREATE TABLE IF NOT EXISTS` 不会补列：
+   用备份 + 针对性 `ALTER`/`CREATE INDEX` 手工补齐后，再按上面的方式登记。
+4. 部署后核对线上结构与 `schema.sql` 一致：
 
    ```bash
    npx wrangler d1 execute diceframe-honors --remote --command "SELECT name FROM sqlite_master WHERE type IN ('table','index')"
    npx wrangler d1 execute diceframe-honors --remote --command "PRAGMA table_info(redemption_codes)"
    ```
+
+> **凭据兼容**：worker 现在按 `DFB1.` token 自身的 payload 验签，序号重排、改名或
+> 徽章变化都不会让旧凭据失效；但仍不要把旧版 0002 的重排逻辑重新执行一遍。
+> 如果线上已经执行过旧版 0002，序号本身无法还原，建议在公告/FAQ 中说明“编号以
+> 官网当前显示为准”，并确认 `2026-11-30-editions-backfill.sql` 已应用。

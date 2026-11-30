@@ -11,6 +11,13 @@ export interface SavedPlaque {
   name: string;
   /** Badge ids on the plaque; plaques saved before this field existed have none. */
   badges?: string[];
+  /**
+   * Last server-reported privacy. Older caches do not have it, which is why a
+   * merge without an explicit choice omits `is_public` and lets the server keep
+   * the current value instead of silently publishing a private plaque.
+   */
+  is_public?: boolean;
+  wall_status?: string;
 }
 
 /** What this browser already knows about claimed and dismissed campaigns. */
@@ -77,6 +84,8 @@ export function readSavedPlaque(): SavedPlaque | null {
         id: String(parsed.id),
         name: String(parsed.name),
         ...(badges.length ? { badges } : {}),
+        ...(typeof parsed.is_public === "boolean" ? { is_public: parsed.is_public } : {}),
+        ...(typeof parsed.wall_status === "string" ? { wall_status: parsed.wall_status } : {}),
       };
     }
   } catch {
@@ -107,7 +116,11 @@ export function readCampaignClaimState(): CampaignClaimState {
   };
 }
 
-/** Remember a redeemed code so its banner disappears even without a saved plaque. */
+/**
+ * Remember a redeemed campaign code so its banner disappears. Only public
+ * campaign codes may be stored: a personal code is a bearer credential for the
+ * whole plaque, not a campaign marker, and is never written here.
+ */
 export function rememberClaimedCampaignCode(code: string): CampaignClaimState {
   const normalized = normalizeCampaignCode(code);
   if (normalized) {
@@ -117,9 +130,73 @@ export function rememberClaimedCampaignCode(code: string): CampaignClaimState {
   return readCampaignClaimState();
 }
 
+/**
+ * Drop entries that older builds stored for personal codes. Keeps only codes
+ * that still belong to a currently advertised campaign; the banner logic also
+ * looks at the saved plaque's badges, so pruning cannot resurrect a campaign
+ * the holder already earned.
+ */
+export function pruneClaimedCampaignCodes(campaignCodes: readonly string[]): CampaignClaimState {
+  const valid = new Set(campaignCodes.map(normalizeCampaignCode).filter(Boolean));
+  const current = readList(CLAIMED_CODES_KEY);
+  const kept = current.filter((item) => valid.has(item));
+  if (kept.length !== current.length) writeList(CLAIMED_CODES_KEY, kept);
+  return readCampaignClaimState();
+}
+
 export function dismissCampaign(slug: string): CampaignClaimState {
   if (slug) writeList(DISMISSED_KEY, [...new Set([...readList(DISMISSED_KEY), slug])]);
   return readCampaignClaimState();
+}
+
+const SELF_CLAIM_SECRET_KEY = "diceframe:honors:selfClaimSecrets";
+
+function readClaimSecretMap(): Record<string, string> {
+  try {
+    const raw = storage()?.getItem(SELF_CLAIM_SECRET_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [badgeId, secret] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof secret === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(secret)) out[badgeId] = secret;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The browser-generated secret that lets a self-claim be re-fetched after a lost response. */
+export function readSelfClaimSecret(badgeId: string): string {
+  return badgeId ? readClaimSecretMap()[badgeId] || "" : "";
+}
+
+export function writeSelfClaimSecret(badgeId: string, secret: string): void {
+  if (!badgeId || !/^[A-Za-z0-9_-]{16,128}$/.test(secret)) return;
+  try {
+    const map = readClaimSecretMap();
+    map[badgeId] = secret;
+    storage()?.setItem(SELF_CLAIM_SECRET_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function createClaimSecret(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+/** Reuse this browser's secret for the badge, creating one on first claim. */
+export function readOrCreateSelfClaimSecret(badgeId: string): string {
+  const existing = readSelfClaimSecret(badgeId);
+  if (existing) return existing;
+  const secret = createClaimSecret();
+  writeSelfClaimSecret(badgeId, secret);
+  return secret;
 }
 
 /** Claimed when the code was redeemed here, or the saved plaque already holds every badge it awards. */

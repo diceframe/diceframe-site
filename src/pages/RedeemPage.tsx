@@ -13,16 +13,30 @@ import type { SiteLanguage } from "~/config/site";
 import {
   dismissCampaign,
   isCampaignClaimed,
+  pruneClaimedCampaignCodes,
   readCampaignClaimState,
+  readOrCreateSelfClaimSecret,
   readSavedPlaque,
   rememberClaimedCampaignCode,
   writeSavedPlaque,
+  writeSelfClaimSecret,
   type SavedPlaque,
 } from "~/honors/campaignState";
 import { TurnstileWidget } from "~/components/honors/TurnstileWidget";
 
 /** Campaign rows shown before the strip folds the rest away. */
 const CAMPAIGN_STRIP_LIMIT = 2;
+
+/** A client-generated id that makes a redeem retry replay the same operation. */
+function newRedeemId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+}
 
 function formatEdition(n?: number): string {
   if (!n || n <= 0) return "";
@@ -72,11 +86,12 @@ const copy = {
     campaignCollapse: "收起活动列表",
     campaignDismiss: "不再显示此活动",
     campaignWallNote:
-      "这是活动公开码：奖章会进入你的陈列柜，但不会展示在社区荣誉墙（活动码不做实名展示）。",
+      "单独用活动公开码新建铭牌时，奖章会进入你的陈列柜，但该铭牌不会展示在社区荣誉墙。合并到已有铭牌时，以上面的公开设置为准。",
     nameLabel: "刻在勋章上的署名",
     namePlaceholder: "输入你希望展示的昵称（1~20 字）",
     publicLabel: "将我的署名展示在社区荣誉墙",
     publicHint: "提交后即可获得勋章领取码；公开署名经审核后将展示在社区荣誉墙。",
+    mergePrivacyUnknown: "未主动修改时，合并会沿用原铭牌当前的公开设置。",
     selfClaimBtn: "领取我的专属码",
     selfClaimBusy: "生成中…",
     selfClaimNeedVerify: "请先完成人机验证。",
@@ -121,7 +136,7 @@ const copy = {
       },
       {
         q: "兑换或合并时修改署名会怎么样？",
-        a: "署名不变：已通过审核的荣誉墙展示不受影响，无需重新审核。修改署名：会重新提交荣誉墙审核，审核期间铭牌暂时不在公开荣誉墙显示，通过后以新署名展示；客户端里的勋章和编号不受影响。修改署名后请使用新生成的 DFB1. 领取码，旧领取码不能再用于在官网合并。",
+        a: "署名不变：已通过审核的荣誉墙展示不受影响，无需重新审核。修改署名：会重新提交荣誉墙审核，审核期间铭牌暂时不在公开荣誉墙显示，通过后以新署名展示；客户端里的勋章和编号不受影响。修改署名后请使用新生成的 DFB1. 领取码；旧领取码只要该铭牌未注销，仍然可以证明你是本人并用于官网合并。",
       },
       {
         q: "我能把分散在几张铭牌上的勋章合到一起吗？",
@@ -157,6 +172,8 @@ const copy = {
       turnstile_failed: "人机验证未通过或已过期，请重新验证后再试。",
       campaign_code_no_recover:
         "全服通用活动码无法用于找回个人铭牌，请使用个人专属兑换码或妥善保存你的 DFB1. 领取码。",
+      redeem_conflict: "本次兑换与已记录的操作不一致，请重新提交。",
+      redeem_failed: "兑换暂时未完成，请稍后重试；你的兑换码不会被重复消耗。",
     } as Record<string, string>,
   },
   en: {
@@ -177,12 +194,14 @@ const copy = {
     campaignCollapse: "Fold the event list",
     campaignDismiss: "Don't show this event again",
     campaignWallNote:
-      "This is a public activity code: the badge goes to your showcase but will not appear on the community honors wall (activity codes are not listed by name).",
+      "When a public activity code starts a new plaque, the badge goes to your showcase but that plaque is not listed on the community honors wall. When merging into an existing plaque, the setting above applies.",
     nameLabel: "Engraved display name",
     namePlaceholder: "Name to engrave on your plaque (1–20 chars)",
     publicLabel: "Display my name on the community honors wall",
     publicHint:
       "You will receive your badge code right away; public wall entries appear after review.",
+    mergePrivacyUnknown:
+      "If you don't change this, the merge keeps your plaque's current privacy setting.",
     selfClaimBtn: "Claim my code",
     selfClaimBusy: "Issuing…",
     selfClaimNeedVerify: "Please complete human verification first.",
@@ -227,7 +246,7 @@ const copy = {
       },
       {
         q: "What happens if I change my display name while redeeming or merging?",
-        a: "Same name: an already approved honors wall entry is unaffected and needs no new review. Changed name: your plaque is resubmitted for honors wall review; it is hidden from the public wall until approved, then shown under the new name. Badges and edition numbers in DiceFrame are not affected. After a rename, use the newly generated DFB1. badge code — the old one can no longer be used to merge on the website.",
+        a: "Same name: an already approved honors wall entry is unaffected and needs no new review. Changed name: your plaque is resubmitted for honors wall review; it is hidden from the public wall until approved, then shown under the new name. Badges and edition numbers in DiceFrame are not affected. After a rename, use the newly generated DFB1. badge code; an older one still proves it is you and can merge on the website as long as the plaque is not revoked.",
       },
       {
         q: "Can I combine badges spread over several plaques?",
@@ -264,6 +283,9 @@ const copy = {
       turnstile_failed: "Human verification failed or expired. Please verify again.",
       campaign_code_no_recover:
         "Shared campaign codes cannot recover a personal plaque; please use a personal code or keep your DFB1. badge code.",
+      redeem_conflict: "This redemption no longer matches its recorded operation. Please submit again.",
+      redeem_failed:
+        "The redemption did not finish. Please retry shortly — your code will not be consumed twice.",
     } as Record<string, string>,
   },
 } as const;
@@ -322,7 +344,11 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   const [mode, setMode] = useState<"redeem" | "recover">("redeem");
   const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [isPublic, setIsPublic] = useState(true);
+  // null = "no explicit choice": fresh plaques default public, merges keep the
+  // server-side value so an old cache can never silently publish a private plaque.
+  const [publicChoice, setPublicChoice] = useState<boolean | null>(null);
+  const isPublic = publicChoice ?? true;
+  const [redeemId, setRedeemId] = useState(() => newRedeemId());
   const [showMerge, setShowMerge] = useState(false);
   const [showMergeHelp, setShowMergeHelp] = useState(false);
   const [existingToken, setExistingToken] = useState("");
@@ -378,6 +404,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       setExistingToken(saved.token);
       setShowMerge(true);
       setDisplayName((prev) => prev || saved.name);
+      // Restore the privacy the server last reported; a legacy cache has none,
+      // and then the merge simply leaves the server-side value alone.
+      setPublicChoice(typeof saved.is_public === "boolean" ? saved.is_public : null);
     }
     let active = true;
     fetch(`${HONORS_API_BASE}/api/honors?page=1&limit=1`)
@@ -393,6 +422,9 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         }
         if (Array.isArray(payload.campaigns)) {
           setCampaigns(payload.campaigns);
+          // Older builds stored every redeemed code here, personal ones
+          // included. Keep only codes that still belong to a live campaign.
+          setClaimState(pruneClaimedCampaignCodes(payload.campaigns.map((campaign) => campaign.code)));
         }
         },
       ).catch(() => {
@@ -430,6 +462,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
   function fillCode(nextCode: string): void {
     setCode(nextCode);
     setError("");
+    // A different code is a different operation; never replay the old one.
+    setRedeemId(newRedeemId());
   }
 
   const isCampaignCode = useMemo(
@@ -440,31 +474,47 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
       ),
     [campaigns, code],
   );
+  const isMerge = showMerge && existingToken.trim() !== "";
 
-  async function onSelfClaim(): Promise<void> {
+  async function onSelfClaim(campaign: PublicCampaign): Promise<void> {
     setError("");
+    if (busy || claimBusy) return;
     if (!turnstileToken) {
       setError(t.selfClaimNeedVerify);
       return;
     }
+    const secret = readOrCreateSelfClaimSecret(campaign.badge_id);
     setClaimBusy(true);
     try {
       const res = await fetch(`${HONORS_API_BASE}/api/claim`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnstile_token: turnstileToken }),
+        body: JSON.stringify({ turnstile_token: turnstileToken, claim_secret: secret }),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        used?: boolean;
+        claim_secret?: string;
+        error?: string;
+      };
       if (!res.ok || !data.ok || !data.code) {
         setError(data.error || t.selfClaimFailed);
         return;
       }
+      // Persist the exact secret the code was sealed with, so a refresh (or a
+      // lost response) can fetch the same code again instead of losing it.
+      writeSelfClaimSecret(campaign.badge_id, data.claim_secret || secret);
+      setMode(data.used ? "recover" : "redeem");
       fillCode(data.code);
-      setTurnstileReset((n) => n + 1);
     } catch {
       setError(t.selfClaimFailed);
     } finally {
       setClaimBusy(false);
+      // Turnstile tokens are single-use: reset after failure too, otherwise the
+      // spent token stays in state and every later attempt fails server-side.
+      setTurnstileToken("");
+      setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -472,6 +522,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
     event.preventDefault();
     setError("");
     setCopied(false);
+
+    if (busy || claimBusy) return;
 
     const cleanedCode = code.trim();
     if (!cleanedCode) {
@@ -495,8 +547,11 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
           ? {
               code: cleanedCode,
               display_name: displayName.trim(),
-              is_public: isCampaignCode ? false : isPublic,
+              // Omit unless the holder made an explicit choice: the server then
+              // keeps a merged plaque's current privacy instead of publishing it.
+              ...(publicChoice === null ? {} : { is_public: publicChoice }),
               existing_token: showMerge ? existingToken.trim() : "",
+              redeem_id: redeemId,
               turnstile_token: turnstileToken,
             }
           : { code: cleanedCode, turnstile_token: turnstileToken };
@@ -524,13 +579,23 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
         id: data.holder.id,
         name: data.holder.name,
         badges: data.holder.badges,
+        is_public: data.holder.is_public,
+        wall_status: data.holder.wall_status,
       };
       writeSavedPlaque(nextSaved);
       setSavedPlaque(nextSaved);
-      setClaimState(rememberClaimedCampaignCode(cleanedCode));
+      setPublicChoice(data.holder.is_public);
+      // Only advertised campaign codes are remembered. A personal code is a
+      // bearer credential for the whole plaque and must never enter this list.
+      if (isCampaignCode) {
+        setClaimState(rememberClaimedCampaignCode(cleanedCode));
+      }
       setExistingToken(data.token);
       setShowMerge(true);
+      setRedeemId(newRedeemId());
     } catch {
+      // Keep the redeem id: the next click replays the same operation instead of
+      // consuming the code twice (or losing it when the response was dropped).
       setError(t.errNetwork);
     } finally {
       setBusy(false);
@@ -631,8 +696,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={claimBusy}
-                      onClick={onSelfClaim}
+                      disabled={claimBusy || busy}
+                      onClick={() => onSelfClaim(visibleCampaigns[0])}
                       className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
@@ -694,8 +759,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            disabled={claimBusy}
-                            onClick={onSelfClaim}
+                            disabled={claimBusy || busy}
+                            onClick={() => onSelfClaim(campaign)}
                             className="cursor-pointer rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {claimBusy ? t.selfClaimBusy : t.selfClaimBtn}
@@ -753,7 +818,10 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                 <input
                   type="text"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setRedeemId(newRedeemId());
+                  }}
                   placeholder={t.codePlaceholder}
                   autoComplete="off"
                   className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 font-mono text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
@@ -776,6 +844,8 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                           setShowMerge(false);
                           setExistingToken("");
                           setDisplayName("");
+                          // A separate new plaque starts from the normal default.
+                          setPublicChoice(null);
                         }}
                         className="shrink-0 cursor-pointer rounded border border-[#c8a350] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#6e4b0e] hover:bg-[#faf0d3]"
                       >
@@ -804,13 +874,16 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       type="text"
                       maxLength={20}
                       value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
+                      onChange={(e) => {
+                        setDisplayName(e.target.value);
+                        setRedeemId(newRedeemId());
+                      }}
                       placeholder={t.namePlaceholder}
                       className="w-full rounded-lg border border-[#b9cfd2] bg-[#f8fbfb] px-3.5 py-2.5 text-sm text-[#0b1826] placeholder:text-[#6f8793] outline-none focus:border-[#9e741f] focus:bg-white"
                     />
                   </div>
 
-                  {isCampaignCode ? (
+                  {isCampaignCode && !isMerge ? (
                     <div className="rounded-xl border border-[#e6dcc0] bg-[#fbf7ea] p-3.5 text-xs leading-relaxed text-[#7a5f1f]">
                       {t.campaignWallNote}
                     </div>
@@ -819,12 +892,15 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                       <input
                         type="checkbox"
                         checked={isPublic}
-                        onChange={(e) => setIsPublic(e.target.checked)}
+                        onChange={(e) => setPublicChoice(e.target.checked)}
                         className="mt-1 h-4 w-4 accent-[#0f2438]"
                       />
                       <span className="space-y-0.5 text-sm">
                         <span className="block font-semibold text-[#0b1826]">{t.publicLabel}</span>
                         <span className="block text-xs text-[#465f6b]">{t.publicHint}</span>
+                        {isMerge && publicChoice === null && (
+                          <span className="block text-xs text-[#7a5f1f]">{t.mergePrivacyUnknown}</span>
+                        )}
                       </span>
                     </label>
                   )}
@@ -835,7 +911,12 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         <input
                           type="checkbox"
                           checked={showMerge}
-                          onChange={(e) => setShowMerge(e.target.checked)}
+                          onChange={(e) => {
+                          const next = e.target.checked;
+                          setShowMerge(next);
+                          if (!next) setPublicChoice(null);
+                          else if (savedPlaque) setPublicChoice(savedPlaque.is_public ?? null);
+                        }}
                           className="h-3.5 w-3.5 accent-[#0f2438]"
                         />
                         <span>{t.mergeToggle}</span>
@@ -884,7 +965,7 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || claimBusy}
                 className="w-full cursor-pointer rounded-xl bg-[#0f2438] px-4 py-3 text-sm font-semibold text-[#f7de9c] shadow-xs transition hover:bg-[#173552] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy ? t.working : mode === "redeem" ? t.submitRedeem : t.submitRecover}
