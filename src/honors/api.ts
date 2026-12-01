@@ -1442,6 +1442,10 @@ let newBadges: string[];
                 "WHEN display_name != ? OR COALESCE(?, is_public) != is_public " +
                 "OR (CASE WHEN COALESCE(?, is_public) = 0 THEN 'private' " +
                 "WHEN wall_status = 'approved' AND display_name = ? THEN 'approved' ELSE 'pending' END) != wall_status " +
+                "OR (wall_status = 'pending' AND ? = 0 AND EXISTS (" +
+                "SELECT 1 FROM honors_review_tasks t " +
+                "WHERE t.holder_id = badge_holders.holder_id AND t.review_revision = badge_holders.review_revision " +
+                "AND t.status = 'pending' AND t.source = 'self_claim')) " +
                 "THEN review_revision + 1 ELSE review_revision END" +
                 ", updated_at = ? WHERE holder_id = ? AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
             )
@@ -1455,6 +1459,7 @@ let newBadges: string[];
               requestedPublic,
               requestedPublic,
               displayName,
+              selfClaimBatch ? 1 : 0,
               now,
               finalHolderId,
               opId,
@@ -1605,6 +1610,7 @@ let newBadges: string[];
               "(SELECT t.task_id FROM honors_review_tasks t WHERE t.holder_id = h.holder_id AND t.review_revision = h.review_revision LIMIT 1) " +
               "FROM badge_holders h " +
               "WHERE h.holder_id = ? AND h.wall_status = 'pending' AND ? = 0 " +
+              "AND EXISTS (SELECT 1 FROM honors_review_tasks t WHERE t.op_id = ?) " +
               "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
           )
           .bind(
@@ -1614,6 +1620,7 @@ let newBadges: string[];
             now,
             finalHolderId,
             selfClaimBatch ? 1 : 0,
+            opId,
             opId,
             opToken,
           ),

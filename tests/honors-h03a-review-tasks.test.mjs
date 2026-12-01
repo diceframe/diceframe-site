@@ -116,7 +116,9 @@ test("H03A-1: full append-only migration chain preserves historical statuses & b
     }
   }
 
-  // Seed historical rows before applying H03A migration.
+  // Seed historical rows before applying H03A migration, including:
+  // - DF-0005: pure self_claim pending
+  // - DF-0006: mixed self_claim + personal pending (MUST fail closed to 'personal')
   const now = 1700000000;
   db.exec(`
     INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, flagged, revoked, issued_at, updated_at) VALUES
@@ -124,7 +126,13 @@ test("H03A-1: full append-only migration chain preserves historical statuses & b
       ('DF-0002', 'PrivateUser', '["pioneer"]', 0, 'private', 0, 0, ${now}, ${now}),
       ('DF-0003', 'RejectedUser', '["pioneer"]', 0, 'rejected', 0, 0, ${now}, ${now}),
       ('DF-0004', 'RevokedUser', '["pioneer"]', 1, 'approved', 0, 1, ${now}, ${now}),
-      ('DF-0005', 'LegacyPending', '["pioneer"]', 1, 'pending', 0, 0, ${now}, ${now});
+      ('DF-0005', 'LegacySelfPending', '["voyage_mark"]', 1, 'pending', 0, 0, ${now}, ${now}),
+      ('DF-0006', 'LegacyMixedPending', '["voyage_mark","pioneer"]', 1, 'pending', 0, 0, ${now}, ${now});
+
+    INSERT INTO redemption_codes (code_hash, badge_ids_json, batch, status, holder_id, claimed_at, created_at, max_uses, used_count) VALUES
+      ('h_leg_self_5', '["voyage_mark"]', 'self_claim', 'claimed', 'DF-0005', ${now}, ${now}, 1, 1),
+      ('h_leg_self_6', '["voyage_mark"]', 'self_claim', 'claimed', 'DF-0006', ${now}, ${now}, 1, 1),
+      ('h_leg_pers_6', '["pioneer"]', 'contest_01', 'claimed', 'DF-0006', ${now}, ${now}, 1, 1);
   `);
 
   // Apply H03A migration.
@@ -143,16 +151,21 @@ test("H03A-1: full append-only migration chain preserves historical statuses & b
       { id: "DF-0003", status: "rejected", revoked: 0, rev: 1 },
       { id: "DF-0004", status: "approved", revoked: 1, rev: 1 },
       { id: "DF-0005", status: "pending", revoked: 0, rev: 1 },
+      { id: "DF-0006", status: "pending", revoked: 0, rev: 1 },
     ],
   );
 
-  // Only DF-0005 gets a backfilled pending task, with github_issue_number = NULL (never forged).
-  const tasks = db.prepare("SELECT holder_id, review_revision, status, github_issue_number FROM honors_review_tasks").all();
-  assert.equal(tasks.length, 1);
-  assert.equal(tasks[0].holder_id, "DF-0005");
-  assert.equal(tasks[0].review_revision, 1);
-  assert.equal(tasks[0].status, "pending");
-  assert.equal(tasks[0].github_issue_number, null);
+  // DF-0005 -> self_claim; DF-0006 (mixed) -> personal (fail-closed); neither forges github_issue_number.
+  const tasks = db
+    .prepare("SELECT holder_id, review_revision, source, status, github_issue_number FROM honors_review_tasks ORDER BY holder_id")
+    .all();
+  assert.deepEqual(
+    tasks.map((t) => ({ id: t.holder_id, rev: t.review_revision, source: t.source, status: t.status, issue: t.github_issue_number })),
+    [
+      { id: "DF-0005", rev: 1, source: "self_claim", status: "pending", issue: null },
+      { id: "DF-0006", rev: 1, source: "personal", status: "pending", issue: null },
+    ],
+  );
 });
 
 test("H03A-2: personal redeem creates review task, escapes user markdown/markers, and backfills trusted github_issue_number", async () => {
@@ -447,6 +460,88 @@ test("H03A-6 (H04 site side): distinguishes genuinely empty wordlist (flagged=0)
     });
     assert.equal(rFail.status, 200);
     assert.equal(d1Fail.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-7: same-name pending merges (self_claim->personal bumps rev & creates personal task; personal->personal avoids unlinked duplicate issue)", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-SC-M1", ["voyage_mark"], { batch: "self_claim", maxUses: 1 });
+  insertCode(d1.db, "DF-PERS-M2", ["pioneer"], { batch: "personal_batch", maxUses: 1 });
+  insertCode(d1.db, "DF-PERS-M3", ["world_weaver"], { batch: "personal_batch", maxUses: 1 });
+
+  let issueSeq = 800;
+  const createdIssues = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    if (String(url).includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      issueSeq += 1;
+      createdIssues.push({ number: issueSeq, body: JSON.parse(String(init.body)).body });
+      return new Response(JSON.stringify({ number: issueSeq }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    // 1. Self-claim redeem (pending, rev=1, source='self_claim', no issue)
+    const r1 = await redeem(env, {
+      code: "DF-SC-M1",
+      display_name: "SameNameHero",
+      is_public: true,
+      redeem_id: "op_merge_0001",
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(createdIssues.length, 0);
+
+    // 2. Merge personal code while still pending with SAME display_name & is_public=true:
+    // MUST bump review_revision to 2, supersede old self_claim task, create 'personal' task, and deliver bound issue #801.
+    const r2 = await redeem(env, {
+      code: "DF-PERS-M2",
+      display_name: "SameNameHero",
+      is_public: true,
+      existing_token: r1.json.token,
+      redeem_id: "op_merge_0002",
+    });
+    assert.equal(r2.status, 200);
+    assert.equal(createdIssues.length, 1);
+
+    const tasksAfterM2 = d1.db
+      .prepare("SELECT review_revision, op_id, source, status, github_issue_number FROM honors_review_tasks WHERE holder_id = 'DF-0001' ORDER BY review_revision")
+      .all();
+    assert.deepEqual(
+      tasksAfterM2.map((t) => ({ rev: t.review_revision, op: t.op_id, source: t.source, status: t.status, issue: t.github_issue_number })),
+      [
+        { rev: 1, op: "op_merge_0001", source: "self_claim", status: "superseded", issue: null },
+        { rev: 2, op: "op_merge_0002", source: "personal", status: "pending", issue: 801 },
+      ],
+    );
+
+    // 3. Merge another personal code while still pending with SAME display_name:
+    // review_revision stays 2, existing personal task (op_merge_0002, issue #801) stays intact,
+    // and NO unlinked duplicate issue is queued!
+    const r3 = await redeem(env, {
+      code: "DF-PERS-M3",
+      display_name: "SameNameHero",
+      is_public: true,
+      existing_token: r2.json.token,
+      redeem_id: "op_merge_0003",
+    });
+    assert.equal(r3.status, 200);
+    assert.equal(createdIssues.length, 1); // Still only issue #801
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+    assert.equal(d1.db.prepare("SELECT review_revision FROM badge_holders WHERE holder_id = 'DF-0001'").get().review_revision, 2);
   } finally {
     globalThis.fetch = origFetch;
   }

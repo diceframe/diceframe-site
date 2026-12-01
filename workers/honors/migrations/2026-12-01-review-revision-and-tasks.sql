@@ -48,6 +48,7 @@ SELECT
   h.review_revision,
   CASE
     WHEN EXISTS (SELECT 1 FROM redemption_codes c WHERE c.holder_id = h.holder_id AND c.batch = 'self_claim')
+      AND NOT EXISTS (SELECT 1 FROM redemption_codes c WHERE c.holder_id = h.holder_id AND c.batch != 'self_claim')
       THEN 'self_claim'
     ELSE 'personal'
   END,
