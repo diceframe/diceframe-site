@@ -121,6 +121,7 @@ const CLIENT_LOCAL_ARTWORK = new Set([
   "core_dev",
   "lantern_keeper",
   "bug_hunter",
+  "stargazer",
 ]);
 const HOLDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -221,6 +222,24 @@ const BUILTIN_CATALOG: readonly BadgeCatalogEntry[] = [
     obtain_hint: {
       "zh-CN": "通过 GitHub Issues 或社区渠道提交有效 Bug 反馈、复现步骤或关键体验问题定位获得。",
       en: "Earned by filing actionable bug reports, clear repro steps, or key issue diagnoses on GitHub or in the community.",
+    },
+  },
+  {
+    id: "stargazer",
+    category: "community",
+    shape: "star",
+    wall_mode: "counter",
+    theme: "solaris",
+    craft: { "zh-CN": "星夜蓝金珐琅 × 耀金星辉", en: "Starry Indigo Enamel × Radiant Gold" },
+    name: { "zh-CN": "点星人", en: "Stargazer" },
+    subtitle: { "zh-CN": "GitHub Star 纪念章", en: "GitHub Star Tribute" },
+    description: {
+      "zh-CN": "授予在 GitHub 为 DiceFrame 点亮 Star、助力开源桌游引擎被更多人看见的星光同行者。",
+      en: "Awarded to supporters who star DiceFrame on GitHub and help more tabletop players discover the project.",
+    },
+    obtain_hint: {
+      "zh-CN": "在官网荣誉殿堂点击前往 GitHub 仓库首页点亮 Star，即可解锁公开兑换码并免费领取。",
+      en: "Click the GitHub Star button on the Honors page to visit the repository and unlock the public redemption code.",
     },
   },
   {

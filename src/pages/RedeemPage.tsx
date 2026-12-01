@@ -4,12 +4,13 @@ import {
   HONORS_API_BASE,
   badgeLabel,
   honorsPath,
+  isStarCampaign,
   redeemPath,
   resolveCampaignBadgeIds,
   type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
-import type { SiteLanguage } from "~/config/site";
+import { GITHUB_REPO_URL, type SiteLanguage } from "~/config/site";
 import {
   clearPendingRedeem,
   dismissCampaign,
@@ -21,6 +22,7 @@ import {
   readPendingRedeem,
   readSavedPlaque,
   rememberClaimedCampaignCode,
+  rememberStarUnlocked,
   writePendingRedeem,
   writeSavedPlaque,
   writeSelfClaimSecret,
@@ -67,6 +69,7 @@ const FALLBACK_BADGE_NAMES: Record<string, { zh: string; en: string }> = {
   chronicler: { zh: "吟游诗人", en: "Chronicler" },
   arcane_forger: { zh: "工坊匠人", en: "Arcane Forger" },
   bug_hunter: { zh: "捉虫人", en: "Bug Hunter" },
+  stargazer: { zh: "点星人", en: "Stargazer" },
   voyage_mark: { zh: "启航印记", en: "Voyage Mark" },
   core_dev: { zh: "核心开发者", en: "Core Developer" },
   lantern_keeper: { zh: "提灯人", en: "Lantern Keeper" },
@@ -86,6 +89,7 @@ const copy = {
     campaignHeading: "全服纪念活动开放中",
     campaignFillBtn: "一键填入兑换码",
     campaignFilledBtn: "已填入",
+    campaignStarBtn: "★ 给项目点 Star 领码",
     campaignLive: (n: number) => `${n} 个活动进行中`,
     campaignExpand: (n: number) => `展开其余 ${n} 个活动`,
     campaignCollapse: "收起活动列表",
@@ -194,6 +198,7 @@ const copy = {
     campaignHeading: "Live Community Event",
     campaignFillBtn: "Use This Code",
     campaignFilledBtn: "Filled",
+    campaignStarBtn: "★ Star on GitHub for Code",
     campaignLive: (n: number) => `${n} live events`,
     campaignExpand: (n: number) => `Show ${n} more events`,
     campaignCollapse: "Fold the event list",
@@ -299,36 +304,57 @@ const copy = {
 function CampaignActions({
   campaign,
   filled,
+  starUnlocked,
   fillLabel,
   filledLabel,
+  starLabel,
   dismissLabel,
   onFill,
+  onStarUnlock,
   onDismiss,
 }: {
   campaign: PublicCampaign;
   filled: boolean;
+  starUnlocked: boolean;
   fillLabel: string;
   filledLabel: string;
+  starLabel: string;
   dismissLabel: string;
   onFill: () => void;
+  onStarUnlock: () => void;
   onDismiss: () => void;
 }) {
+  const needsStar = isStarCampaign(campaign) && !starUnlocked && !filled;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="rounded-lg border border-[#2a465c] bg-[#07131f] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#f7dc92]">
-        {campaign.code}
-      </span>
-      <button
-        type="button"
-        onClick={onFill}
-        className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-          filled
-            ? "border border-[#3f7a6d] bg-[#13352f] text-[#9ee5d2]"
-            : "bg-[#e3be68] text-[#0b1826] hover:bg-[#efd085]"
-        }`}
-      >
-        {filled ? `✓ ${filledLabel}` : fillLabel}
-      </button>
+      {needsStar ? (
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onStarUnlock}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085]"
+        >
+          {starLabel}
+        </a>
+      ) : (
+        <>
+          <span className="rounded-lg border border-[#2a465c] bg-[#07131f] px-2.5 py-1.5 font-mono text-xs font-semibold text-[#f7dc92]">
+            {campaign.code}
+          </span>
+          <button
+            type="button"
+            onClick={onFill}
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              filled
+                ? "border border-[#3f7a6d] bg-[#13352f] text-[#9ee5d2]"
+                : "bg-[#e3be68] text-[#0b1826] hover:bg-[#efd085]"
+            }`}
+          >
+            {filled ? `✓ ${filledLabel}` : fillLabel}
+          </button>
+        </>
+      )}
       <button
         type="button"
         aria-label={dismissLabel}
@@ -751,10 +777,16 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                   <CampaignActions
                     campaign={visibleCampaigns[0]}
                     filled={isCodeFilled(visibleCampaigns[0])}
+                    starUnlocked={claimState.starUnlockedSlugs.has(visibleCampaigns[0].slug)}
                     fillLabel={t.campaignFillBtn}
                     filledLabel={t.campaignFilledBtn}
+                    starLabel={t.campaignStarBtn}
                     dismissLabel={t.campaignDismiss}
                     onFill={() => fillCode(visibleCampaigns[0].code)}
+                    onStarUnlock={() => {
+                      setClaimState(rememberStarUnlocked(visibleCampaigns[0].slug));
+                      fillCode(visibleCampaigns[0].code);
+                    }}
                     onDismiss={() => setClaimState(dismissCampaign(visibleCampaigns[0].slug))}
                   />
                 )}
@@ -814,10 +846,16 @@ export function RedeemPage({ language }: { language: SiteLanguage }) {
                         <CampaignActions
                           campaign={campaign}
                           filled={isCodeFilled(campaign)}
+                          starUnlocked={claimState.starUnlockedSlugs.has(campaign.slug)}
                           fillLabel={t.campaignFillBtn}
                           filledLabel={t.campaignFilledBtn}
+                          starLabel={t.campaignStarBtn}
                           dismissLabel={t.campaignDismiss}
                           onFill={() => fillCode(campaign.code)}
+                          onStarUnlock={() => {
+                            setClaimState(rememberStarUnlocked(campaign.slug));
+                            fillCode(campaign.code);
+                          }}
                           onDismiss={() => setClaimState(dismissCampaign(campaign.slug))}
                         />
                       )}

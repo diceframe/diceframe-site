@@ -3,6 +3,7 @@ import { type PublicCampaign, resolveCampaignBadgeIds } from "~/config/honors";
 const SAVED_PLAQUE_KEY = "diceframe:honors:savedPlaque";
 const CLAIMED_CODES_KEY = "diceframe:honors:claimedCampaignCodes";
 const DISMISSED_KEY = "diceframe:honors:dismissedCampaigns";
+const STAR_UNLOCKED_KEY = "diceframe:honors:starUnlockedSlugs";
 const MAX_REMEMBERED_CODES = 50;
 
 export interface SavedPlaque {
@@ -25,12 +26,14 @@ export interface CampaignClaimState {
   claimedCodes: ReadonlySet<string>;
   claimedBadges: ReadonlySet<string>;
   dismissedSlugs: ReadonlySet<string>;
+  starUnlockedSlugs: ReadonlySet<string>;
 }
 
 const NO_CLAIMS: CampaignClaimState = {
   claimedCodes: new Set(),
   claimedBadges: new Set(),
   dismissedSlugs: new Set(),
+  starUnlockedSlugs: new Set(),
 };
 
 function storage(): Storage | null {
@@ -117,6 +120,7 @@ export function readCampaignClaimState(): CampaignClaimState {
     claimedCodes: new Set(readList(CLAIMED_CODES_KEY)),
     claimedBadges: new Set(readSavedPlaque()?.badges ?? []),
     dismissedSlugs: new Set(readList(DISMISSED_KEY)),
+    starUnlockedSlugs: new Set(readList(STAR_UNLOCKED_KEY)),
   };
 }
 
@@ -150,6 +154,11 @@ export function pruneClaimedCampaignCodes(campaignCodes: readonly string[]): Cam
 
 export function dismissCampaign(slug: string): CampaignClaimState {
   if (slug) writeList(DISMISSED_KEY, [...new Set([...readList(DISMISSED_KEY), slug])]);
+  return readCampaignClaimState();
+}
+
+export function rememberStarUnlocked(slug: string): CampaignClaimState {
+  if (slug) writeList(STAR_UNLOCKED_KEY, [...new Set([...readList(STAR_UNLOCKED_KEY), slug])]);
   return readCampaignClaimState();
 }
 

@@ -4,8 +4,10 @@ import { HonorsSubmitSection } from "~/components/honors/HonorsSubmitSection";
 import { buildSiteBadgeSvg } from "~/components/honors/badgeArtwork";
 import {
   HONORS_API_BASE,
+  STAR_BADGE_ID,
   badgeLabel,
   honorsPath,
+  isStarCampaign,
   pickBadgeField,
   redeemCodeUrl,
   redeemPath,
@@ -13,11 +15,12 @@ import {
   type PublicCampaign,
   type SiteBadgeDefinition,
 } from "~/config/honors";
-import type { SiteLanguage } from "~/config/site";
+import { GITHUB_REPO_URL, type SiteLanguage } from "~/config/site";
 import {
   dismissCampaign,
   isCampaignClaimed,
   readCampaignClaimState,
+  rememberStarUnlocked,
 } from "~/honors/campaignState";
 
 interface WallHolder {
@@ -94,6 +97,11 @@ const copy = {
     campaignDismiss: "不再显示此活动",
     campaignPrev: "上一个活动",
     campaignNext: "下一个活动",
+    starCta: "★ 给项目点 Star 领码",
+    starCtaShort: "★ 点 Star 领码",
+    starRepoCta: "★ 前往 GitHub 点 Star →",
+    copyCode: "复制兑换码",
+    copiedCode: "已复制",
     categories: {
       milestone: "启航与活动",
       creation: "创作与战报",
@@ -139,6 +147,11 @@ const copy = {
     campaignDismiss: "Don't show this event again",
     campaignPrev: "Previous event",
     campaignNext: "Next event",
+    starCta: "★ Star on GitHub for Code",
+    starCtaShort: "★ Star & Unlock",
+    starRepoCta: "★ Star on GitHub →",
+    copyCode: "Copy Code",
+    copiedCode: "Copied",
     categories: {
       milestone: "Milestones & Events",
       creation: "Creations & Stories",
@@ -312,6 +325,20 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   // so the server-rendered markup never depends on them.
   const [claimState, setClaimState] = useState(readCampaignClaimState);
   const [campaignIndex, setCampaignIndex] = useState(0);
+  const [copiedCode, setCopiedCode] = useState("");
+
+  async function copyCampaignCode(code: string) {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      window.setTimeout(() => {
+        setCopiedCode((prev) => (prev === code ? "" : prev));
+      }, 2200);
+    } catch {
+      // Ignore clipboard failures; code text remains selectable
+    }
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -559,13 +586,31 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                         ? t.campaignClaimAll(activeCampaignBadgeIds.length)
                         : t.campaignClaimCta}
                     </a>
+                  ) : isStarCampaign(activeCampaign) &&
+                    !claimState.starUnlockedSlugs.has(activeCampaign.slug) ? (
+                    <a
+                      href={GITHUB_REPO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setClaimState(rememberStarUnlocked(activeCampaign.slug))}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
+                    >
+                      {t.starCta}
+                    </a>
                   ) : (
                     <>
-                      <div className="rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
-                        <span className="mr-2 text-[#8fb2be]">{t.campaignCodeLabel}</span>
+                      <div className="flex items-center gap-2 rounded-lg border border-[#2a465c] bg-[#07131f] px-3 py-1.5 text-xs">
+                        <span className="text-[#8fb2be]">{t.campaignCodeLabel}</span>
                         <span className="font-mono font-semibold tracking-wide text-[#f7dc92]">
                           {activeCampaign.code}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => copyCampaignCode(activeCampaign.code)}
+                          className="cursor-pointer rounded border border-[#2d4c63] bg-[#14293d] px-2 py-0.5 text-[11px] font-medium text-[#cfe3ea] transition hover:bg-[#1d3954]"
+                        >
+                          {copiedCode === activeCampaign.code ? `✓ ${t.copiedCode}` : t.copyCode}
+                        </button>
                       </div>
                       <a
                         href={redeemCodeUrl(language, activeCampaign.code)}
@@ -641,6 +686,18 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                   const liveCampaignClaimed = liveCampaign
                     ? isCampaignClaimed(liveCampaign, claimState)
                     : false;
+                  const liveCampaignNeedsStar = Boolean(
+                    liveCampaign &&
+                      isStarCampaign(liveCampaign) &&
+                      !liveCampaignClaimed &&
+                      !claimState.starUnlockedSlugs.has(liveCampaign.slug),
+                  );
+                  const liveCampaignStarUnlocked = Boolean(
+                    liveCampaign &&
+                      isStarCampaign(liveCampaign) &&
+                      !liveCampaignClaimed &&
+                      claimState.starUnlockedSlugs.has(liveCampaign.slug),
+                  );
 
                   return (
                     <article
@@ -674,25 +731,40 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                               {isCounter ? t.counterLit(countVal) : t.modeListed}
                             </span>
                             {liveCampaign && (
-                              <CampaignClaimPill
-                                claimed={liveCampaignClaimed}
-                                href={
-                                  liveCampaignClaimed
-                                    ? undefined
-                                    : redeemCodeUrl(language, liveCampaign.code)
-                                }
-                                title={
-                                  liveCampaignClaimed
-                                    ? t.campaignClaimedTitle(liveCampaign.code)
-                                    : t.campaignClaimTitle(liveCampaign.code)
-                                }
-                                label={
-                                  liveCampaignClaimed
-                                    ? `✓ ${t.campaignClaimed}`
-                                    : t.campaignClaimFree
-                                }
-                                classes={claimClasses}
-                              />
+                              liveCampaignNeedsStar ? (
+                                <a
+                                  href={GITHUB_REPO_URL}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setClaimState(rememberStarUnlocked(liveCampaign.slug));
+                                  }}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d7b35b] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-semibold text-[#7a5410] transition hover:bg-[#f8ecc9]"
+                                >
+                                  {t.starCtaShort}
+                                </a>
+                              ) : (
+                                <CampaignClaimPill
+                                  claimed={liveCampaignClaimed}
+                                  href={
+                                    liveCampaignClaimed
+                                      ? undefined
+                                      : redeemCodeUrl(language, liveCampaign.code)
+                                  }
+                                  title={
+                                    liveCampaignClaimed
+                                      ? t.campaignClaimedTitle(liveCampaign.code)
+                                      : t.campaignClaimTitle(liveCampaign.code)
+                                  }
+                                  label={
+                                    liveCampaignClaimed
+                                      ? `✓ ${t.campaignClaimed}`
+                                      : t.campaignClaimFree
+                                  }
+                                  classes={claimClasses}
+                                />
+                              )
                             )}
                           </span>
                         </div>
@@ -706,6 +778,49 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             <span className="font-semibold text-[#1d616b]">{t.obtainLabel}：</span>
                             {obtain}
                           </p>
+                        )}
+                        {badge.id === STAR_BADGE_ID && (
+                          <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                            {liveCampaign && liveCampaignStarUnlocked ? (
+                              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#d7b35b]/60 bg-[#fdf8e8] px-2.5 py-1.5 text-[11px]">
+                                <span className="font-mono font-semibold text-[#6e4c0e]">
+                                  {liveCampaign.code}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => copyCampaignCode(liveCampaign.code)}
+                                  className="cursor-pointer rounded border border-[#d7b35b] bg-white px-2 py-0.5 font-medium text-[#7a5410] transition hover:bg-[#f8ecc9]"
+                                >
+                                  {copiedCode === liveCampaign.code ? `✓ ${t.copiedCode}` : t.copyCode}
+                                </button>
+                                <a
+                                  href={redeemCodeUrl(language, liveCampaign.code)}
+                                  className="ml-auto font-semibold text-[#1b5a63] hover:underline"
+                                >
+                                  {t.campaignClaimCta}
+                                </a>
+                              </div>
+                            ) : liveCampaign && liveCampaignNeedsStar ? (
+                              <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => setClaimState(rememberStarUnlocked(liveCampaign.slug))}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#d7b35b] bg-[#fdf6e3] px-2.5 py-1 text-[11px] font-semibold text-[#7a5410] transition hover:bg-[#f8ecc9]"
+                              >
+                                {t.starCta}
+                              </a>
+                            ) : !liveCampaignClaimed ? (
+                              <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1b5a63] hover:underline"
+                              >
+                                {t.starRepoCta}
+                              </a>
+                            ) : null}
+                          </div>
                         )}
                       </div>
                     </article>
