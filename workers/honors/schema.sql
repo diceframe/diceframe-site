@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS badge_holders (
   wall_status TEXT NOT NULL DEFAULT 'pending',
   flagged INTEGER NOT NULL DEFAULT 0,
   revoked INTEGER NOT NULL DEFAULT 0,
+  review_revision INTEGER NOT NULL DEFAULT 1,
   issued_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -124,7 +125,27 @@ CREATE TABLE IF NOT EXISTS honors_review_outbox (
   created_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
   next_retry_at INTEGER NOT NULL DEFAULT 0,
-  lease_until INTEGER NOT NULL DEFAULT 0
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  review_revision INTEGER NOT NULL DEFAULT 1,
+  task_id TEXT
+);
+
+-- Persistent server-generated review tasks binding (holder_id, review_revision)
+-- to trusted GitHub review issues (backfilled on delivery). Never stores email,
+-- submission body, DFB1 token, or signing keys.
+CREATE TABLE IF NOT EXISTS honors_review_tasks (
+  task_id TEXT PRIMARY KEY,
+  op_id TEXT NOT NULL UNIQUE,
+  holder_id TEXT NOT NULL,
+  review_revision INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'personal',
+  status TEXT NOT NULL DEFAULT 'pending',
+  github_issue_number INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  resolved_at INTEGER,
+  resolved_by TEXT,
+  UNIQUE (holder_id, review_revision)
 );
 
 CREATE INDEX IF NOT EXISTS idx_holders_public_revoked
@@ -156,3 +177,10 @@ CREATE INDEX IF NOT EXISTS idx_honors_submissions_time
 
 CREATE INDEX IF NOT EXISTS idx_honors_campaigns_active
   ON honors_campaigns(enabled, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_honors_review_tasks_holder_status
+  ON honors_review_tasks(holder_id, status, review_revision DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_honors_review_tasks_issue
+  ON honors_review_tasks(github_issue_number)
+  WHERE github_issue_number IS NOT NULL;

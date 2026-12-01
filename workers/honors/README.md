@@ -34,7 +34,8 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 - `2026-11-29-flagged-and-blocked-terms.sql`：`badge_holders.flagged`、`honors_blocked_terms`、`honors_self_claims`；
 - `2026-11-30-editions-backfill.sql`：可重复执行的序号补缺（给已经执行过旧版 0002 的库兜底，无缺失时不写入）；
 - `2026-11-30-redeem-operations.sql`：`honors_redeem_ops`（兑换幂等 + 每次尝试独立 nonce）、`honors_claim_secrets`（自助领取码可重取）、`honors_review_outbox`（待审核通知补偿）；
-- `2026-11-30-review-outbox-lease.sql`：为 `honors_review_outbox` 增加租约/重试字段（`attempts`、`next_retry_at`、`lease_until`），发送成功才删除。
+- `2026-11-30-review-outbox-lease.sql`：为 `honors_review_outbox` 增加租约/重试字段（`attempts`、`next_retry_at`、`lease_until`），发送成功才删除；
+- `2026-12-01-review-revision-and-tasks.sql`：为 `badge_holders` 增加单调 `review_revision`（历史行默认 `1`，不触发重新审核），为 `honors_review_outbox` 增加 `review_revision`/`task_id`，并新增持久化审核任务表 `honors_review_tasks`（绑定服务端 `task_id`/`op_id`、`holder_id`、`review_revision`、`source` 与回填的 `github_issue_number`，不含邮箱/投稿正文/DFB1/私钥）。
 
 规则：
 

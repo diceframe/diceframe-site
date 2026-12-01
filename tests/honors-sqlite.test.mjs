@@ -106,7 +106,12 @@ async function runRedeems(d1, specs, { githubOk = true } = {}) {
       return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
     }
     notifications.push(JSON.parse(init.body));
-    return new Response(JSON.stringify({ ok: githubOk }), { status: githubOk ? 201 : 500 });
+    // A real GitHub issue response always carries the new issue number; the
+    // worker needs it to bind the review task.
+    return new Response(
+      JSON.stringify(githubOk ? { number: 900 + notifications.length } : { ok: false }),
+      { status: githubOk ? 201 : 500 },
+    );
   };
 
   const waits = [];
