@@ -1,0 +1,453 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { handleHonorsApi } from "../src/honors/api.ts";
+
+const schema = readFileSync(new URL("../workers/honors/schema.sql", import.meta.url), "utf8");
+const migrationsDir = new URL("../workers/honors/migrations/", import.meta.url);
+const { privateKey } = generateKeyPairSync("ed25519");
+const BADGE_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url");
+
+const codeHash = (code) =>
+  createHash("sha256").update(code.trim().toUpperCase().replace(/\s+/g, "")).digest("hex");
+
+function createSqliteD1({ initSql = schema, failWordlistQuery = false } = {}) {
+  const db = new DatabaseSync(":memory:");
+  if (initSql) db.exec(initSql);
+
+  const statement = (sql) => {
+    let args = [];
+    const runSync = () => {
+      const result = db.prepare(sql).run(...args);
+      return {
+        results: [],
+        success: true,
+        meta: {
+          changes: Number(result.changes),
+          last_row_id: Number(result.lastInsertRowid),
+        },
+      };
+    };
+    return {
+      bind(...values) {
+        args = values;
+        return this;
+      },
+      first() {
+        return Promise.resolve(db.prepare(sql).get(...args) ?? null);
+      },
+      all() {
+        if (failWordlistQuery && /FROM\s+honors_blocked_terms/i.test(sql)) {
+          return Promise.reject(new Error("D1_ERROR: simulated wordlist query timeout"));
+        }
+        return Promise.resolve({ results: db.prepare(sql).all(...args), success: true, meta: {} });
+      },
+      run() {
+        return Promise.resolve(runSync());
+      },
+      syncRun: runSync,
+    };
+  };
+
+  return {
+    db,
+    prepare: statement,
+    batch(statements) {
+      db.exec("BEGIN");
+      const results = [];
+      try {
+        for (const s of statements) results.push(s.syncRun());
+        db.exec("COMMIT");
+      } catch (exc) {
+        db.exec("ROLLBACK");
+        throw exc;
+      }
+      return Promise.resolve(results);
+    },
+  };
+}
+
+function insertCode(db, code, badges, { batch = "personal_batch", maxUses = 1 } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare(
+    "INSERT INTO redemption_codes (code_hash, badge_ids_json, batch, status, created_at, max_uses, used_count) VALUES (?, ?, ?, 'unused', ?, ?, 0)",
+  ).run(codeHash(code), JSON.stringify(badges), batch, now, maxUses);
+}
+
+async function redeem(env, body) {
+  const fullEnv = {
+    TURNSTILE_SECRET: "synth-turnstile-secret",
+    TURNSTILE_HOSTNAMES: "diceframe.com",
+    ...env,
+  };
+  const req = new Request("https://diceframe.com/badge/api/redeem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.42" },
+    body: JSON.stringify({ turnstile_token: "synth-ts-ok", ...body }),
+  });
+  const res = await handleHonorsApi(req, fullEnv);
+  return { status: res.status, json: await res.json() };
+}
+
+function isTurnstileUrl(url) {
+  return String(url).includes("challenges.cloudflare.com/turnstile/v0/siteverify");
+}
+
+function turnstileOkResponse() {
+  return new Response(
+    JSON.stringify({ success: true, action: "honors_submit", hostname: "diceframe.com" }),
+    { status: 200 },
+  );
+}
+
+test("H03A-1: full append-only migration chain preserves historical statuses & backfills pending tasks without forging issue numbers", () => {
+  const db = new DatabaseSync(":memory:");
+  const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+  assert.ok(files.includes("2026-12-01-review-revision-and-tasks.sql"));
+
+  const preH03aFiles = files.filter((f) => f !== "2026-12-01-review-revision-and-tasks.sql");
+  for (const file of preH03aFiles) {
+    const sql = readFileSync(new URL(file, migrationsDir), "utf8");
+    for (const stmt of sql.split("--> statement-breakpoint")) {
+      const trimmed = stmt.trim();
+      if (trimmed) db.exec(trimmed);
+    }
+  }
+
+  // Seed historical rows before applying H03A migration.
+  const now = 1700000000;
+  db.exec(`
+    INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, flagged, revoked, issued_at, updated_at) VALUES
+      ('DF-0001', 'ApprovedUser', '["pioneer"]', 1, 'approved', 0, 0, ${now}, ${now}),
+      ('DF-0002', 'PrivateUser', '["pioneer"]', 0, 'private', 0, 0, ${now}, ${now}),
+      ('DF-0003', 'RejectedUser', '["pioneer"]', 0, 'rejected', 0, 0, ${now}, ${now}),
+      ('DF-0004', 'RevokedUser', '["pioneer"]', 1, 'approved', 0, 1, ${now}, ${now}),
+      ('DF-0005', 'LegacyPending', '["pioneer"]', 1, 'pending', 0, 0, ${now}, ${now});
+  `);
+
+  // Apply H03A migration.
+  const h03aSql = readFileSync(new URL("2026-12-01-review-revision-and-tasks.sql", migrationsDir), "utf8");
+  for (const stmt of h03aSql.split("--> statement-breakpoint")) {
+    const trimmed = stmt.trim();
+    if (trimmed) db.exec(trimmed);
+  }
+
+  const holders = db.prepare("SELECT holder_id, wall_status, revoked, review_revision FROM badge_holders ORDER BY holder_id").all();
+  assert.deepEqual(
+    holders.map((h) => ({ id: h.holder_id, status: h.wall_status, revoked: h.revoked, rev: h.review_revision })),
+    [
+      { id: "DF-0001", status: "approved", revoked: 0, rev: 1 },
+      { id: "DF-0002", status: "private", revoked: 0, rev: 1 },
+      { id: "DF-0003", status: "rejected", revoked: 0, rev: 1 },
+      { id: "DF-0004", status: "approved", revoked: 1, rev: 1 },
+      { id: "DF-0005", status: "pending", revoked: 0, rev: 1 },
+    ],
+  );
+
+  // Only DF-0005 gets a backfilled pending task, with github_issue_number = NULL (never forged).
+  const tasks = db.prepare("SELECT holder_id, review_revision, status, github_issue_number FROM honors_review_tasks").all();
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].holder_id, "DF-0005");
+  assert.equal(tasks[0].review_revision, 1);
+  assert.equal(tasks[0].status, "pending");
+  assert.equal(tasks[0].github_issue_number, null);
+});
+
+test("H03A-2: personal redeem creates review task, escapes user markdown/markers, and backfills trusted github_issue_number", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-H03A-0001", ["pioneer"]);
+
+  const createdIssues = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (u.includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    }
+    if (u.includes("/repos/diceframe/honors-ops/issues") && init?.method === "POST") {
+      const payload = JSON.parse(String(init.body));
+      createdIssues.push(payload);
+      return new Response(JSON.stringify({ number: 421 }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    const { status, json } = await redeem(env, {
+      code: "DF-H03A-0001",
+      display_name: "Knight [bold] *x*",
+      is_public: true,
+      redeem_id: "op_h03a_personal_1",
+    });
+    assert.equal(status, 200);
+    assert.equal(json.ok, true);
+
+    assert.equal(createdIssues.length, 1);
+    const issueBody = createdIssues[0].body;
+    // Structured server marker present & parseable
+    const markerMatch = issueBody.match(/<!-- honors-review-v1:(\{[^>]+\}) -->/);
+    assert.ok(markerMatch, "structured honors-review-v1 marker missing");
+    const marker = JSON.parse(markerMatch[1]);
+    assert.equal(marker.holder_id, "DF-0001");
+    assert.equal(marker.op_id, "op_h03a_personal_1");
+    assert.equal(marker.review_revision, 1);
+    assert.ok(marker.task_id.startsWith("rt_"));
+
+    // User display_name markdown brackets/asterisks are escaped
+    assert.ok(issueBody.includes("Knight \\[bold\\] \\*x\\*"));
+
+    // Task row has trusted github_issue_number backfilled and outbox row deleted
+    const task = d1.db.prepare("SELECT * FROM honors_review_tasks WHERE op_id = 'op_h03a_personal_1'").get();
+    assert.equal(task.holder_id, "DF-0001");
+    assert.equal(task.review_revision, 1);
+    assert.equal(task.source, "personal");
+    assert.equal(task.status, "pending");
+    assert.equal(task.github_issue_number, 421);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-3: rename A->B->A monotonically bumps review_revision (1->2->3) and supersedes old pending tasks; approved+same name keeps approved & revision", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-H03A-R1", ["pioneer"]);
+  insertCode(d1.db, "DF-H03A-R2", ["world_weaver"]);
+  insertCode(d1.db, "DF-H03A-R3", ["chronicler"]);
+  insertCode(d1.db, "DF-H03A-R4", ["arcane_forger"]);
+
+  let issueSeq = 500;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    if (String(url).includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      issueSeq += 1;
+      return new Response(JSON.stringify({ number: issueSeq }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    // 1. Initial redeem as "NameA" -> rev 1
+    const r1 = await redeem(env, { code: "DF-H03A-R1", display_name: "NameA", is_public: true, redeem_id: "op_r1" });
+    assert.equal(r1.status, 200);
+    const token1 = r1.json.token;
+
+    // 2. Rename to "NameB" -> rev 2
+    const r2 = await redeem(env, {
+      code: "DF-H03A-R2",
+      display_name: "NameB",
+      is_public: true,
+      existing_token: token1,
+      redeem_id: "op_r2",
+    });
+    assert.equal(r2.status, 200);
+    const token2 = r2.json.token;
+
+    // 3. Rename back to "NameA" (A -> B -> A) -> rev 3!
+    const r3 = await redeem(env, {
+      code: "DF-H03A-R3",
+      display_name: "NameA",
+      is_public: true,
+      existing_token: token2,
+      redeem_id: "op_r3",
+    });
+    assert.equal(r3.status, 200);
+    const token3 = r3.json.token;
+
+    const holderAfterR3 = d1.db.prepare("SELECT review_revision, wall_status FROM badge_holders WHERE holder_id = 'DF-0001'").get();
+    assert.equal(holderAfterR3.review_revision, 3);
+    assert.equal(holderAfterR3.wall_status, "pending");
+
+    const tasksAfterR3 = d1.db
+      .prepare("SELECT review_revision, status, github_issue_number FROM honors_review_tasks WHERE holder_id = 'DF-0001' ORDER BY review_revision")
+      .all();
+    assert.deepEqual(
+      tasksAfterR3.map((t) => ({ rev: t.review_revision, status: t.status, issue: t.github_issue_number })),
+      [
+        { rev: 1, status: "superseded", issue: 501 },
+        { rev: 2, status: "superseded", issue: 502 },
+        { rev: 3, status: "pending", issue: 503 },
+      ],
+    );
+
+    // 4. Approve DF-0001 at rev 3, then merge another badge with SAME name "NameA" and is_public=true:
+    // Must stay approved, review_revision stays 3, no new issue created!
+    d1.db.prepare("UPDATE badge_holders SET wall_status = 'approved' WHERE holder_id = 'DF-0001'").run();
+    d1.db.prepare("UPDATE honors_review_tasks SET status = 'approved' WHERE holder_id = 'DF-0001' AND review_revision = 3").run();
+
+    const r4 = await redeem(env, {
+      code: "DF-H03A-R4",
+      display_name: "NameA",
+      is_public: true,
+      existing_token: token3,
+      redeem_id: "op_r4",
+    });
+    assert.equal(r4.status, 200);
+    const holderAfterR4 = d1.db.prepare("SELECT review_revision, wall_status FROM badge_holders WHERE holder_id = 'DF-0001'").get();
+    assert.equal(holderAfterR4.review_revision, 3);
+    assert.equal(holderAfterR4.wall_status, "approved");
+    assert.equal(issueSeq, 503); // No new issue created
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-4: self_claim creates review task with source='self_claim' and never spams GitHub issues", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-SELF-0001", ["voyage_mark"], { batch: "self_claim", maxUses: 1 });
+
+  let fetchCalled = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    fetchCalled += 1;
+    return new Response(JSON.stringify({ number: 999 }), { status: 201 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    const res = await redeem(env, {
+      code: "DF-SELF-0001",
+      display_name: "SelfClaimUser",
+      is_public: true,
+      redeem_id: "op_self_1",
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fetchCalled, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+
+    const task = d1.db.prepare("SELECT source, status, review_revision, github_issue_number FROM honors_review_tasks WHERE op_id = 'op_self_1'").get();
+    assert.deepEqual(
+      { source: task.source, status: task.status, rev: task.review_revision, issue: task.github_issue_number },
+      { source: "self_claim", status: "pending", rev: 1, issue: null },
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-5: notification failure never rolls back redemption; replay finds existing issue via search and backfills issue_number", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-RETRY-0001", ["pioneer"]);
+
+  let mode = "fail";
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (mode === "fail") {
+      return new Response("github unavailable", { status: 503 });
+    }
+    if (u.includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 1, items: [{ number: 777 }] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      throw new Error("should not create duplicate issue when search matched");
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    // First attempt: GitHub fails, but redemption STILL commits & returns 200.
+    const first = await redeem(env, {
+      code: "DF-RETRY-0001",
+      display_name: "RetryHolder",
+      is_public: true,
+      redeem_id: "op_retry_777",
+    });
+    assert.equal(first.status, 200);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_retry_777'").get().n, 1);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_retry_777'").get().github_issue_number,
+      null,
+    );
+
+    // Expire lease so replay can retry and find existing issue #777 without creating duplicate.
+    d1.db.prepare("UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = 0 WHERE op_id = 'op_retry_777'").run();
+    mode = "search_hit";
+
+    const second = await redeem(env, {
+      code: "DF-RETRY-0001",
+      display_name: "RetryHolder",
+      is_public: true,
+      redeem_id: "op_retry_777",
+    });
+    assert.equal(second.status, 200);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_retry_777'").get().n, 0);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_retry_777'").get().github_issue_number,
+      777,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-6 (H04 site side): distinguishes genuinely empty wordlist (flagged=0) from D1 wordlist query failure (fail-closed flagged=1)", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    return new Response("unexpected", { status: 500 });
+  };
+  try {
+    // 1. Genuinely empty honors_blocked_terms -> flagged = 0
+    const d1Empty = createSqliteD1({ failWordlistQuery: false });
+    insertCode(d1Empty.db, "DF-WL-EMPTY", ["voyage_mark"], { batch: "self_claim" });
+    const rEmpty = await redeem({ HONORS_DB: d1Empty, BADGE_PRIVATE_KEY }, {
+      code: "DF-WL-EMPTY",
+      display_name: "CleanName",
+      is_public: true,
+      redeem_id: "op_wl_empty",
+    });
+    assert.equal(rEmpty.status, 200);
+    assert.equal(d1Empty.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 0);
+
+    // 2. D1 query failure on honors_blocked_terms -> fail-closed flagged = 1 (never auto-approved)
+    const d1Fail = createSqliteD1({ failWordlistQuery: true });
+    insertCode(d1Fail.db, "DF-WL-FAIL", ["voyage_mark"], { batch: "self_claim" });
+    const rFail = await redeem({ HONORS_DB: d1Fail, BADGE_PRIVATE_KEY }, {
+      code: "DF-WL-FAIL",
+      display_name: "SuspectName",
+      is_public: true,
+      redeem_id: "op_wl_fail",
+    });
+    assert.equal(rFail.status, 200);
+    assert.equal(d1Fail.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
