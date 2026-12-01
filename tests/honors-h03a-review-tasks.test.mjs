@@ -13,9 +13,17 @@ const BADGE_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "der" }).to
 const codeHash = (code) =>
   createHash("sha256").update(code.trim().toUpperCase().replace(/\s+/g, "")).digest("hex");
 
-function createSqliteD1({ initSql = schema, failWordlistQuery = false } = {}) {
+function createSqliteD1({
+  initSql = schema,
+  failWordlistQuery = false,
+  probeError = null,
+  failIssueBackfill = false,
+} = {}) {
   const db = new DatabaseSync(":memory:");
   if (initSql) db.exec(initSql);
+  // Tests toggle these after the initial redemption to exercise a failure that
+  // only starts later (e.g. the wordlist going down during a rename).
+  const state = { failWordlistQuery, probeError, failIssueBackfill };
 
   const statement = (sql) => {
     let args = [];
@@ -36,15 +44,21 @@ function createSqliteD1({ initSql = schema, failWordlistQuery = false } = {}) {
         return this;
       },
       first() {
+        if (state.probeError && /AS outbox_task_id/i.test(sql)) {
+          return Promise.reject(state.probeError);
+        }
         return Promise.resolve(db.prepare(sql).get(...args) ?? null);
       },
       all() {
-        if (failWordlistQuery && /FROM\s+honors_blocked_terms/i.test(sql)) {
+        if (state.failWordlistQuery && /FROM\s+honors_blocked_terms/i.test(sql)) {
           return Promise.reject(new Error("D1_ERROR: simulated wordlist query timeout"));
         }
         return Promise.resolve({ results: db.prepare(sql).all(...args), success: true, meta: {} });
       },
       run() {
+        if (state.failIssueBackfill && /UPDATE\s+honors_review_tasks\s+SET\s+github_issue_number/i.test(sql)) {
+          return Promise.reject(new Error("D1_ERROR: simulated github_issue_number backfill failure"));
+        }
         return Promise.resolve(runSync());
       },
       syncRun: runSync,
@@ -53,6 +67,7 @@ function createSqliteD1({ initSql = schema, failWordlistQuery = false } = {}) {
 
   return {
     db,
+    state,
     prepare: statement,
     batch(statements) {
       db.exec("BEGIN");
@@ -542,6 +557,394 @@ test("H03A-7: same-name pending merges (self_claim->personal bumps rev & creates
     assert.equal(createdIssues.length, 1); // Still only issue #801
     assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
     assert.equal(d1.db.prepare("SELECT review_revision FROM badge_holders WHERE holder_id = 'DF-0001'").get().review_revision, 2);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-8: a transient D1 fault while probing the H03A schema fails closed instead of skipping review tasks", async () => {
+  const d1 = createSqliteD1({ probeError: new Error("D1_ERROR: D1_TIMEOUT while probing schema") });
+  insertCode(d1.db, "DF-PROBE-TIMEOUT", ["pioneer"]);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    return new Response("unexpected", { status: 500 });
+  };
+  try {
+    await assert.rejects(
+      redeem({ HONORS_DB: d1, BADGE_PRIVATE_KEY }, {
+        code: "DF-PROBE-TIMEOUT",
+        display_name: "TimeoutName",
+        is_public: true,
+        redeem_id: "op_probe_timeout",
+      }),
+      /D1_TIMEOUT/,
+    );
+    // Fail closed: nothing was committed and no review row was silently skipped.
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM badge_holders").get().n, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+    assert.equal(
+      d1.db.prepare("SELECT status FROM redemption_codes WHERE code_hash = ?").get(codeHash("DF-PROBE-TIMEOUT")).status,
+      "unused",
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-9: only 'no such table'/'no such column' degrades the H03A probe to legacy behavior", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    return new Response("unexpected", { status: 500 });
+  };
+  try {
+    // Missing column: a half-applied migration still counts as "unmigrated".
+    const missingColumn = createSqliteD1();
+    missingColumn.db.exec("ALTER TABLE badge_holders DROP COLUMN review_revision");
+    insertCode(missingColumn.db, "DF-SCHEMA-COL", ["voyage_mark"], { batch: "self_claim" });
+    const rCol = await redeem({ HONORS_DB: missingColumn, BADGE_PRIVATE_KEY }, {
+      code: "DF-SCHEMA-COL",
+      display_name: "LegacyColumn",
+      is_public: true,
+      redeem_id: "op_schema_col",
+    });
+    assert.equal(rCol.status, 200);
+    assert.equal(missingColumn.db.prepare("SELECT COUNT(*) AS n FROM badge_holders").get().n, 1);
+
+    // Missing table: the pre-H03A database keeps working through the legacy path.
+    const missingTable = createSqliteD1();
+    missingTable.db.exec("DROP TABLE honors_review_tasks");
+    insertCode(missingTable.db, "DF-SCHEMA-TABLE", ["voyage_mark"], { batch: "self_claim" });
+    const rTable = await redeem({ HONORS_DB: missingTable, BADGE_PRIVATE_KEY }, {
+      code: "DF-SCHEMA-TABLE",
+      display_name: "LegacyTable",
+      is_public: true,
+      redeem_id: "op_schema_table",
+    });
+    assert.equal(rTable.status, 200);
+    assert.equal(missingTable.db.prepare("SELECT COUNT(*) AS n FROM badge_holders").get().n, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-10: a failed github_issue_number backfill keeps the outbox row for a later retry", async () => {
+  const d1 = createSqliteD1({ failIssueBackfill: true });
+  insertCode(d1.db, "DF-BACKFILL-1", ["pioneer"]);
+
+  let posts = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (u.includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 1, items: [{ number: 777 }] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      posts += 1;
+      return new Response(JSON.stringify({ number: 778 }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    const first = await redeem(env, {
+      code: "DF-BACKFILL-1",
+      display_name: "BackfillHero",
+      is_public: true,
+      redeem_id: "op_backfill_1",
+    });
+    assert.equal(first.status, 200);
+    assert.equal(posts, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_backfill_1'").get().n, 1);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_backfill_1'").get().github_issue_number,
+      null,
+    );
+
+    // Expire the retry window and replay: the same found issue is bound now.
+    d1.state.failIssueBackfill = false;
+    d1.db.prepare("UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = 0 WHERE op_id = 'op_backfill_1'").run();
+    const second = await redeem(env, {
+      code: "DF-BACKFILL-1",
+      display_name: "BackfillHero",
+      is_public: true,
+      redeem_id: "op_backfill_1",
+    });
+    assert.equal(second.status, 200);
+    assert.equal(posts, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_backfill_1'").get().github_issue_number,
+      777,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-11: a GitHub search hit without a usable issue number does not drop the outbox row", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-UNPARSED-1", ["pioneer"]);
+
+  let posts = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (u.includes("/search/issues")) {
+      // A hit whose item cannot yield a trusted positive integer.
+      return new Response(JSON.stringify({ total_count: 1, items: [{ number: null }] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      posts += 1;
+      return new Response(JSON.stringify({ number: 900 }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+    const res = await redeem(env, {
+      code: "DF-UNPARSED-1",
+      display_name: "UnparsedHero",
+      is_public: true,
+      redeem_id: "op_unparsed_1",
+    });
+    assert.equal(res.status, 200);
+    assert.equal(posts, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_unparsed_1'").get().n, 1);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_unparsed_1'").get().github_issue_number,
+      null,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-12: superseded revisions drop their queued outbox and a stale row never creates an outdated issue", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-STALE-1", ["pioneer"]);
+  insertCode(d1.db, "DF-STALE-2", ["world_weaver"]);
+
+  let mode = "fail";
+  const postedBodies = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (u.includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      if (mode === "fail") return new Response("github unavailable", { status: 503 });
+      postedBodies.push(JSON.parse(String(init.body)).body);
+      return new Response(JSON.stringify({ number: 700 + postedBodies.length }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const env = {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+      GITHUB_REVIEW_TOKEN: "synth-gh-token",
+    };
+
+    // 1. rev 1 delivery fails, leaving its outbox row queued.
+    const r1 = await redeem(env, {
+      code: "DF-STALE-1",
+      display_name: "StaleNameA",
+      is_public: true,
+      redeem_id: "op_stale_1",
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_stale_1'").get().n, 1);
+
+    // 2. Rename bumps to rev 2; the batch supersedes rev 1 and must remove its
+    //    queued notification in the same transaction.
+    const r2 = await redeem(env, {
+      code: "DF-STALE-2",
+      display_name: "StaleNameB",
+      is_public: true,
+      existing_token: r1.json.token,
+      redeem_id: "op_stale_2",
+    });
+    assert.equal(r2.status, 200);
+    assert.deepEqual(
+      d1.db
+        .prepare("SELECT op_id, review_revision FROM honors_review_outbox ORDER BY op_id")
+        .all()
+        .map((row) => ({ op: row.op_id, rev: row.review_revision })),
+      [{ op: "op_stale_2", rev: 2 }],
+    );
+    assert.deepEqual(
+      d1.db
+        .prepare("SELECT review_revision, status FROM honors_review_tasks WHERE holder_id = 'DF-0001' ORDER BY review_revision")
+        .all()
+        .map((row) => ({ rev: row.review_revision, status: row.status })),
+      [
+        { rev: 1, status: "superseded" },
+        { rev: 2, status: "pending" },
+      ],
+    );
+
+    // 3. Simulate a stale row that escaped cleanup (e.g. a crash before the
+    //    migration): replaying it must delete it without contacting GitHub.
+    const now = Math.floor(Date.now() / 1000);
+    d1.db
+      .prepare(
+        "INSERT INTO honors_review_outbox " +
+          "(op_id, holder_id, display_name, badges_json, batch, is_update, issued_at, created_at, review_revision, task_id) " +
+          "SELECT ?, holder_id, display_name, badges_json, 'personal_batch', 0, issued_at, ?, 1, " +
+          "(SELECT task_id FROM honors_review_tasks WHERE holder_id = ? AND review_revision = 1) " +
+          "FROM badge_holders WHERE holder_id = ?",
+      )
+      .run("op_stale_1", now, "DF-0001", "DF-0001");
+    mode = "ok";
+    const staleReplay = await redeem(env, {
+      code: "DF-STALE-1",
+      display_name: "StaleNameA",
+      is_public: true,
+      redeem_id: "op_stale_1",
+    });
+    assert.equal(staleReplay.status, 200);
+    assert.equal(postedBodies.length, 0);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox WHERE op_id = 'op_stale_1'").get().n, 0);
+
+    // 4. The current revision still delivers exactly one issue, carrying rev 2.
+    d1.db.prepare("UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = 0 WHERE op_id = 'op_stale_2'").run();
+    const currentReplay = await redeem(env, {
+      code: "DF-STALE-2",
+      display_name: "StaleNameB",
+      is_public: true,
+      redeem_id: "op_stale_2",
+    });
+    assert.equal(currentReplay.status, 200);
+    assert.equal(postedBodies.length, 1);
+    const marker = JSON.parse(postedBodies[0].match(/<!-- honors-review-v1:(\{[^>]+\}) -->/)[1]);
+    assert.equal(marker.review_revision, 2);
+    assert.equal(marker.op_id, "op_stale_2");
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM honors_review_outbox").get().n, 0);
+    assert.equal(
+      d1.db.prepare("SELECT github_issue_number FROM honors_review_tasks WHERE op_id = 'op_stale_2'").get().github_issue_number,
+      701,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-14: the stored batch label cannot inject Markdown or HTML into the review issue", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-BATCH-EVIL", ["pioneer"], { batch: "evil`\n<!-- hide -->\n`" });
+
+  const created = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    const u = String(url);
+    if (u.includes("/search/issues")) {
+      return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    }
+    if (init?.method === "POST") {
+      created.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ number: 950 }), { status: 201 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const res = await redeem(
+      {
+        HONORS_DB: d1,
+        BADGE_PRIVATE_KEY,
+        GITHUB_REVIEW_REPO: "diceframe/honors-ops",
+        GITHUB_REVIEW_TOKEN: "synth-gh-token",
+      },
+      {
+        code: "DF-BATCH-EVIL",
+        display_name: "BatchHero",
+        is_public: true,
+        redeem_id: "op_batch_evil",
+      },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(created.length, 1);
+    const body = created[0].body;
+    const batchLine = body.split("\n").find((line) => line.startsWith("- **batch**: "));
+    assert.ok(batchLine, "batch line missing from issue body");
+    assert.ok(!batchLine.includes("<!--"), "HTML comment opener leaked into the batch line");
+    assert.ok(!batchLine.includes("-->"), "HTML comment terminator leaked into the batch line");
+    assert.equal(batchLine, "- **batch**: `evil'  hide  '`");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("H03A-13: renaming an existing holder with a failing wordlist sets flagged=1 and never clears an existing flag", async () => {
+  const d1 = createSqliteD1();
+  insertCode(d1.db, "DF-WL-R1", ["pioneer"]);
+  insertCode(d1.db, "DF-WL-R2", ["world_weaver"]);
+  insertCode(d1.db, "DF-WL-R3", ["chronicler"]);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (isTurnstileUrl(url)) return turnstileOkResponse();
+    return new Response("unexpected", { status: 500 });
+  };
+  try {
+    const env = { HONORS_DB: d1, BADGE_PRIVATE_KEY };
+
+    // Initial clean redemption: not flagged.
+    const r1 = await redeem(env, {
+      code: "DF-WL-R1",
+      display_name: "CleanBefore",
+      is_public: true,
+      redeem_id: "op_wl_rename_1",
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(d1.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 0);
+
+    // Rename while the wordlist query fails: fail closed to flagged=1.
+    d1.state.failWordlistQuery = true;
+    const r2 = await redeem(env, {
+      code: "DF-WL-R2",
+      display_name: "CleanAfter",
+      is_public: true,
+      existing_token: r1.json.token,
+      redeem_id: "op_wl_rename_2",
+    });
+    assert.equal(r2.status, 200);
+    assert.equal(d1.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 1);
+
+    // Once flagged, a later clean rename must not clear the flag.
+    d1.state.failWordlistQuery = false;
+    const r3 = await redeem(env, {
+      code: "DF-WL-R3",
+      display_name: "CleanAgain",
+      is_public: true,
+      existing_token: r2.json.token,
+      redeem_id: "op_wl_rename_3",
+    });
+    assert.equal(r3.status, 200);
+    assert.equal(d1.db.prepare("SELECT flagged FROM badge_holders WHERE holder_id = 'DF-0001'").get().flagged, 1);
   } finally {
     globalThis.fetch = origFetch;
   }

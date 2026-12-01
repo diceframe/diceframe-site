@@ -722,6 +722,20 @@ function sanitizeIssueTitleText(raw: string): string {
     .trim();
 }
 
+/**
+ * Escape a server-side value embedded inside a Markdown code span. Unlike a
+ * display name, this value is not user-authored, but it is still stored data
+ * (the redemption batch label) and must not be able to break out of the code
+ * span, start a new line, or close an HTML comment in the issue body.
+ */
+function sanitizeIssueInlineCode(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/`/g, "'")
+    .replace(/<!--|-->/g, "")
+    .trim();
+}
+
 async function notifyPrivateReviewIssue(
   env: HonorsEnv,
   info: {
@@ -734,6 +748,8 @@ async function notifyPrivateReviewIssue(
     opId?: string;
     reviewRevision?: number;
     taskId?: string | null;
+    /** True when the caller persists a task that must be bound to the issue number. */
+    requireIssueNumber?: boolean;
   },
 ): Promise<{ delivered: boolean; issueNumber: number | null }> {
   const repo = (env.GITHUB_REVIEW_REPO || "").trim();
@@ -764,7 +780,7 @@ async function notifyPrivateReviewIssue(
     `- **review_revision**: \`${reviewRevision}\``,
     `- **display_name**: ${safeBodyName}`,
     `- **badges**: \`${info.badges.join(", ")}\``,
-    `- **batch**: \`${info.batch}\``,
+    `- **batch**: \`${sanitizeIssueInlineCode(info.batch)}\``,
     `- **type**: ${info.isUpdate ? "合并/更新铭牌" : "首次兑换"}`,
     ...(info.issuedAt ? [`- **issued_at**: \`${info.issuedAt}\``] : []),
     ...(info.opId
@@ -813,7 +829,15 @@ async function notifyPrivateReviewIssue(
           const matched = Array.isArray(json.items)
             ? json.items.find((item) => !item?.pull_request && Number.isInteger(item?.number) && (item.number as number) > 0)
             : null;
-          return { delivered: true, issueNumber: matched?.number ?? null };
+          if (matched) {
+            return { delivered: true, issueNumber: matched.number as number };
+          }
+          // A stale/reused marker with an unparseable item must not be treated
+          // as "already delivered": without a trusted issue number the task can
+          // never be bound, so the outbox row is kept for a later retry.
+          return info.requireIssueNumber
+            ? { delivered: false, issueNumber: null }
+            : { delivered: true, issueNumber: null };
         }
       }
     } catch {
@@ -841,6 +865,12 @@ async function notifyPrivateReviewIssue(
     } catch {
       issueNumber = null;
     }
+    if (info.requireIssueNumber && issueNumber === null) {
+      // GitHub accepted the issue but the response carried no usable number.
+      // Keep the outbox row so the next attempt finds the issue via its stable
+      // marker and backfills the trusted number instead of silently unbinding.
+      return { delivered: false, issueNumber: null };
+    }
     return { delivered: true, issueNumber };
   } catch {
     // The outbox row stays and a replay/drain retries the notification.
@@ -865,6 +895,50 @@ interface ReviewOutboxRow {
 }
 
 const REVIEW_OUTBOX_LEASE_SECONDS = 90;
+
+/**
+ * Resolve whether an outbox row still belongs to a pending review task. A
+ * superseded/approved/rejected revision (or a row whose task no longer exists)
+ * must not create a GitHub issue: the review is already over.
+ */
+async function reviewOutboxTaskIsPending(
+  db: D1DatabaseLike,
+  row: ReviewOutboxRow,
+): Promise<boolean> {
+  const taskId = typeof row.task_id === "string" ? row.task_id.trim() : "";
+  const task = taskId
+    ? await db
+        .prepare("SELECT status FROM honors_review_tasks WHERE task_id = ?")
+        .bind(taskId)
+        .first<{ status: string }>()
+    : await db
+        .prepare(
+          "SELECT status FROM honors_review_tasks WHERE holder_id = ? AND review_revision = ?",
+        )
+        .bind(row.holder_id, Number(row.review_revision || 1))
+        .first<{ status: string }>();
+  return task?.status === "pending";
+}
+
+/** Keep an outbox row for a later drain after a failed or incomplete delivery. */
+async function scheduleReviewOutboxRetry(
+  env: HonorsEnv,
+  opId: string,
+  attempts: number,
+  now: number,
+): Promise<void> {
+  if (!env.HONORS_DB) return;
+  const backoff = Math.min(60 * 2 ** Math.min(attempts - 1, 6), 3600);
+  try {
+    await env.HONORS_DB.prepare(
+      "UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = ? WHERE op_id = ?",
+    )
+      .bind(now + backoff, opId)
+      .run();
+  } catch (exc) {
+    console.error(`[honors] could not schedule review outbox retry ${opId}`, exc);
+  }
+}
 
 /**
  * Deliver the review notification for one operation. The row is leased before
@@ -900,6 +974,30 @@ async function flushReviewOutbox(
   }
   if (!row) return;
 
+  // A queued notification can outlive its review revision (the holder renamed
+  // again, went private, or a reviewer already resolved it). Re-check the task
+  // before sending so a stale issue is never created; the row is dropped
+  // because the revision it represents can never become current again.
+  if (supportsTasks) {
+    let taskPending: boolean;
+    try {
+      taskPending = await reviewOutboxTaskIsPending(env.HONORS_DB, row);
+    } catch (exc) {
+      console.error(`[honors] could not verify review task for ${opId}; keeping outbox`, exc);
+      return;
+    }
+    if (!taskPending) {
+      try {
+        await env.HONORS_DB.prepare("DELETE FROM honors_review_outbox WHERE op_id = ?")
+          .bind(opId)
+          .run();
+      } catch (exc) {
+        console.error(`[honors] could not delete stale review outbox row ${opId}`, exc);
+      }
+      return;
+    }
+  }
+
   const attempts = Number(row.attempts || 0) + 1;
   const leaseUntil = now + REVIEW_OUTBOX_LEASE_SECONDS;
   try {
@@ -934,18 +1032,31 @@ async function flushReviewOutbox(
     opId: row.op_id,
     reviewRevision: Number(row.review_revision || 1),
     taskId: row.task_id || null,
+    requireIssueNumber: supportsTasks,
   });
   if (delivery.delivered) {
     if (supportsTasks && delivery.issueNumber !== null) {
       try {
+        // Bind by op_id, falling back to (holder_id, review_revision) so a
+        // legacy backfilled task whose op_id predates the outbox row is still
+        // updated. A failure keeps the outbox row for a later retry.
         await env.HONORS_DB.prepare(
           "UPDATE honors_review_tasks SET github_issue_number = ?, updated_at = ? " +
-            "WHERE op_id = ? AND github_issue_number IS NULL",
+            "WHERE github_issue_number IS NULL " +
+            "AND (op_id = ? OR (holder_id = ? AND review_revision = ?))",
         )
-          .bind(delivery.issueNumber, now, opId)
+          .bind(
+            delivery.issueNumber,
+            now,
+            opId,
+            row.holder_id,
+            Number(row.review_revision || 1),
+          )
           .run();
       } catch (exc) {
         console.error(`[honors] could not backfill github_issue_number for ${opId}`, exc);
+        await scheduleReviewOutboxRetry(env, opId, attempts, now);
+        return;
       }
     }
     try {
@@ -960,16 +1071,7 @@ async function flushReviewOutbox(
     return;
   }
 
-  const backoff = Math.min(60 * 2 ** Math.min(attempts - 1, 6), 3600);
-  try {
-    await env.HONORS_DB.prepare(
-      "UPDATE honors_review_outbox SET lease_until = 0, next_retry_at = ? WHERE op_id = ?",
-    )
-      .bind(now + backoff, opId)
-      .run();
-  } catch (exc) {
-    console.error(`[honors] could not schedule review outbox retry ${opId}`, exc);
-  }
+  await scheduleReviewOutboxRetry(env, opId, attempts, now);
 }
 
 /**
@@ -1067,14 +1169,35 @@ async function holderSupportsFlagged(db: D1DatabaseLike): Promise<boolean> {
   }
 }
 
-/** Whether the deployed schema has review_revision and honors_review_tasks (2026-12-01 migration). */
+/**
+ * True only for SQLite's "object does not exist yet" errors. Any other D1
+ * failure (timeout, connection reset, permissions) must not be mistaken for an
+ * unmigrated database: doing so would skip review_revision bumps and task
+ * writes while reporting success (fail open).
+ */
+function isMissingSchemaObjectError(exc: unknown): boolean {
+  const message = exc instanceof Error ? exc.message : String(exc);
+  return /no such (table|column)/i.test(message);
+}
+
+/**
+ * Whether the deployed schema has review_revision, honors_review_tasks, and the
+ * outbox task binding columns (2026-12-01 migration). The three probes run in
+ * one statement to avoid serial round trips; a transient D1 error propagates.
+ */
 async function holderSupportsReviewTasks(db: D1DatabaseLike): Promise<boolean> {
   try {
-    await db.prepare("SELECT review_revision FROM badge_holders LIMIT 1").first();
-    await db.prepare("SELECT task_id FROM honors_review_tasks LIMIT 1").first();
+    await db
+      .prepare(
+        "SELECT (SELECT review_revision FROM badge_holders LIMIT 1) AS holder_review_revision, " +
+          "(SELECT task_id FROM honors_review_tasks LIMIT 1) AS task_id, " +
+          "(SELECT task_id FROM honors_review_outbox LIMIT 1) AS outbox_task_id",
+      )
+      .first();
     return true;
-  } catch {
-    return false;
+  } catch (exc) {
+    if (isMissingSchemaObjectError(exc)) return false;
+    throw exc;
   }
 }
 
@@ -1523,8 +1646,10 @@ let newBadges: string[];
       statements.push(
         db
           .prepare(
-            "UPDATE badge_holders SET flagged = ? WHERE holder_id = ? " +
-              "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+            // Sticky: a moderation flag (a soft term, or a wordlist outage)
+            // must never be cleared by a later clean rename.
+            "UPDATE badge_holders SET flagged = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(flagged, 0) END " +
+              "WHERE holder_id = ? AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
           )
           .bind(moderation.flagged ? 1 : 0, finalHolderId, opId, opToken),
       );
@@ -1580,6 +1705,25 @@ let newBadges: string[];
               "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
           )
           .bind(now, finalHolderId, finalHolderId, finalHolderId, opId, opToken),
+      );
+      // Drop queued notifications whose revision was just superseded (or whose
+      // task is no longer pending). Without this, a stale outbox row would
+      // create a review Issue for a revision that can never become current.
+      // An outbox row that still points at the current pending revision (e.g.
+      // another personal code merged without a rename) is left untouched.
+      statements.push(
+        db
+          .prepare(
+            "DELETE FROM honors_review_outbox " +
+              "WHERE holder_id = ? AND op_id != ? " +
+              "AND (review_revision < (SELECT review_revision FROM badge_holders WHERE holder_id = ?) " +
+              "OR NOT EXISTS (SELECT 1 FROM honors_review_tasks t " +
+              "WHERE t.holder_id = honors_review_outbox.holder_id " +
+              "AND t.review_revision = honors_review_outbox.review_revision " +
+              "AND t.status = 'pending')) " +
+              "AND EXISTS (SELECT 1 FROM honors_redeem_ops WHERE op_id = ? AND op_token = ?)",
+          )
+          .bind(finalHolderId, opId, finalHolderId, opId, opToken),
       );
       // Create a persistent server-generated review task for the current pending
       // revision (covers both personal and self_claim sources).
