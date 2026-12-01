@@ -110,7 +110,7 @@ const zh: Record<InfoPageId, InfoPageContent> = {
   privacy: {
     title: "隐私政策 — DiceFrame",
     description:
-      "区分自托管 DiceFrame 主程序与官网在线荣誉服务的数据边界、公开与私有数据范围、第三方处理方及人工隐私请求流程。",
+      "说明自托管 DiceFrame 主程序与官网在线荣誉服务的数据边界、信息使用范围、留存原则与隐私请求方式。",
     heading: "隐私政策",
     lead: "DiceFrame 主程序是开源、自托管软件；官网同时提供可选的在线纪念荣誉服务。两者的数据处理边界相互独立，说明如下。",
     sections: [
@@ -121,23 +121,22 @@ const zh: Record<InfoPageId, InfoPageContent> = {
         ],
       },
       {
-        heading: "2. 官网与在线荣誉服务处理的数据",
+        heading: "2. 官网与在线荣誉服务处理的信息",
         paragraphs: [
-          "diceframe.com 不使用广告 Cookie 或第三方统计追踪脚本。当你主动使用荣誉墙、兑换码领取、找回或作品投稿功能时，我们会按最小必要原则处理以下数据：",
+          "diceframe.com 不使用广告 Cookie 或第三方统计追踪脚本。当你主动使用荣誉墙、兑换码领取、找回或作品投稿功能时，我们仅按最小必要原则处理以下信息：",
         ],
         points: [
-          "公开数据（仅在你主动勾选公开并通过审核后）：自选署名、所获勋章、藏品编号与铭牌号（DF-xxxx）。署名仅为用户自选昵称，不代表实名认证。已撤销铭牌仅公开最小化的 holder_id 列表用于离线撤销核验，不公开署名或邮箱。",
-          "私有数据（存储在私有 Cloudflare D1，不对外公开）：兑换与恢复记录、兑换码 SHA-256 哈希、自助领取加密恢复凭据、审核状态（pending/approved/rejected/private/revoked），以及用于限流和防重复领取的 IP 哈希与作品链接哈希（注意：IP 哈希仅作弱防刷去重信号，并非完全匿名）。",
-          "作品投稿数据（/honors#submit）：你提交的作品链接、联系邮箱、申请类别与简短说明会发送至维护者私有 GitHub 审核仓库（diceframe/honors-ops），仅用于审核与私发兑换码。关闭 Issue 并不等同于物理删除其中内容。",
+          "公开信息（仅在你主动勾选公开并通过审核后展示）：自选署名、所获勋章、藏品编号与铭牌号（DF-xxxx）。署名仅为用户自选昵称，不代表实名认证。若铭牌被撤销，仅保留必要的编号撤销状态用于核验，不公开署名或邮箱。",
+          "非公开信息（仅用于提供荣誉服务，不对外公开）：兑换与找回记录、必要的防滥用与防重复领取校验信息，以及公开署名的审核状态。",
+          "作品投稿信息（/honors#submit）：你提交的作品链接、联系邮箱、申请类别与简短说明仅由维护团队在非公开后台用于资格审核与私发兑换码，不会公开展示，也不会用于商业推广。",
           "凭据安全提示：DFB1. 领取码与个人一次性兑换码可用于授权合并或找回铭牌，请勿公开分享或截图；全服公开活动码不能证明个人归属，也不能用于找回。",
         ],
       },
       {
-        heading: "3. 第三方处理方",
+        heading: "3. 第三方基础服务",
         points: [
-          "Cloudflare：提供官网托管、Workers、D1 数据库及标准 HTTP 访问日志。",
-          "Cloudflare Turnstile：在兑换、自助领取与作品投稿入口提供人机安全验证。",
-          "GitHub：维护者私有仓库用于接收荣誉署名审核与作品投稿 Issue。",
+          "Cloudflare：提供官网托管、网络访问及人机安全验证（Turnstile）。",
+          "GitHub：用于项目文档托管与维护团队协作支持。",
         ],
         links: [
           {
@@ -151,18 +150,18 @@ const zh: Record<InfoPageId, InfoPageContent> = {
         ],
       },
       {
-        heading: "4. 数据留存期限",
+        heading: "4. 数据留存原则",
         points: [
-          "签发账本、领取编号、防重领哈希与撤销记录：随官方荣誉服务持续保留，用于维持凭据核验、找回与撤销约束，避免编号复用与重复领取；在已签发凭据仍然有效的前提下，这些记录无法按固定周期整体清除。",
-          "临时投稿记录、私有审核通知、运行日志与发码 Artifacts：按平台及运维默认保留周期定期清理。",
-          "受控备份：按标准备份生命周期自然到期。",
-          "你可以随时通过下方隐私联系渠道，请求隐藏或去标识化你的公开署名。",
+          "铭牌签发、编号归属、防重复领取与撤销记录：随官方荣誉服务持续保留，用于维持凭据核验、找回与撤销有效性，避免编号复用；在已签发凭据仍然有效期间，这些记录不会按固定周期批量清除。",
+          "作品投稿、审核记录与常规运行日志：按服务运维周期定期清理。",
+          "数据备份：按常规备份周期自动过期清理。",
+          "你可以随时通过下方联系方式，请求隐藏或去标识化你的公开署名。",
         ],
       },
       {
         heading: "5. 隐私更正、隐藏与删除请求",
         paragraphs: [
-          "荣誉系统不建立用户账号，隐私请求由维护者人工核验处理。请通过联系页面的私密渠道发起请求，切勿在公开 Issue 或群聊中贴出 DFB1. 凭据或个人兑换码。核验对铭牌的控制权后，维护者可为你隐藏或去标识化处理指定记录（保留必要的防复用占位标记，不重新分配历史编号），并同步处理关联的私有审核/投稿 Issue 与待发队列；既有备份将随生命周期自然到期。",
+          "荣誉系统不建立用户账号，隐私请求由维护团队人工核验处理。请通过联系页面的私密渠道发起请求，切勿在公开页面或群聊中贴出 DFB1. 凭据或个人兑换码。核验你对铭牌的控制权后，维护团队可为你隐藏、更正或去标识化处理指定记录（同时保留必要的防编号复用标记），并同步清理关联的投稿与审核记录；历史备份将随周期自动过期。",
         ],
       },
     ],
@@ -308,7 +307,7 @@ const en: Record<InfoPageId, InfoPageContent> = {
   privacy: {
     title: "Privacy Policy — DiceFrame",
     description:
-      "Data boundaries between self-hosted DiceFrame software and the official online Honors service, public vs. private data, third-party processors, and manual privacy requests.",
+      "Data boundaries between self-hosted DiceFrame software and the official online Honors service, information usage, retention principles, and privacy requests.",
     heading: "Privacy Policy",
     lead: "DiceFrame software is open-source and self-hosted; this website also operates the optional official Honors service. Their data boundaries are separate and documented below.",
     sections: [
@@ -321,21 +320,20 @@ const en: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "2. Official website & online Honors service",
         paragraphs: [
-          "diceframe.com uses no advertising cookies or analytics trackers. When you voluntarily use the Honors wall, code redemption, recovery, or work submission form, we process only the minimum data needed:",
+          "diceframe.com uses no advertising cookies or analytics trackers. When you voluntarily use the Honors wall, code redemption, recovery, or work submission form, we process only the minimum information needed:",
         ],
         points: [
-          "Public data (only if you opt in and pass review): your chosen display name, awarded badges, collector edition numbers, and plaque ID (DF-xxxx). Display names are user-chosen handles, not verified real identities. Revoked plaques are published only as a minimal holder_id list for offline revocation checks, without display names or emails.",
-          "Private data (stored in private Cloudflare D1, never published): redemption and recovery records, SHA-256 hashes of codes, encrypted self-claim recovery secrets, moderation status (pending/approved/rejected/private/revoked), and SHA-256 hashes of IP addresses and submission URLs for anti-abuse deduplication (note: IP hashes are weak deduplication signals, not true anonymization).",
-          "Work submissions (/honors#submit): your work URL, contact email, badge category, and optional note are sent to the maintainers' private GitHub repository (diceframe/honors-ops) solely for review and sending a redemption code. Closing a GitHub issue does not automatically erase personal data inside it.",
+          "Public information (only if you opt in and pass review): your chosen display name, awarded badges, collector edition numbers, and plaque ID (DF-xxxx). Display names are user-chosen handles, not verified real identities. If a plaque is revoked, only the minimal revocation record needed for verification is kept, without publishing display names or emails.",
+          "Non-public information (used solely to operate the Honors service and never published): redemption and recovery records, basic anti-abuse and duplicate-claim verification records, and display-name review status.",
+          "Work submissions (/honors#submit): your work link, contact email, badge category, and optional note are handled privately by maintainers solely to review your submission and deliver a redemption code. They are never published or used for marketing.",
           "Credential safety: DFB1. badge credentials and personal redemption codes can authorize merging or recovering your plaque — never share or screenshot them publicly. Shared campaign codes cannot prove personal ownership or recover a plaque.",
         ],
       },
       {
-        heading: "3. Third-party processors",
+        heading: "3. Third-party infrastructure",
         points: [
-          "Cloudflare: website hosting, Workers, D1 database, and standard HTTP access logs.",
-          "Cloudflare Turnstile: bot/abuse verification on redemption, self-claim, and submission forms.",
-          "GitHub: private maintainer repository receiving wall-review and work-submission issues.",
+          "Cloudflare: website hosting, network delivery, and bot verification (Turnstile).",
+          "GitHub: documentation hosting and maintainer collaboration.",
         ],
         links: [
           {
@@ -351,16 +349,16 @@ const en: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "4. Data retention",
         points: [
-          "Issuance ledger, claim identifiers, anti-duplicate claim hashes, and revocation records: retained for as long as the official Honors service operates, to preserve credential verification, recovery, and revocation constraints and to prevent plaque ID reuse and duplicate claims; while issued credentials remain valid, these records cannot be cleared on a fixed schedule.",
-          "Temporary submission records, private review notifications, server logs, and code-issuance artifacts: cleaned up periodically according to the platform's and the operations team's default retention cycles.",
-          "Controlled backups: retained until natural expiration under the standard backup lifecycle.",
-          "You may request hiding or de-identification of your public attribution at any time through the privacy contact channel described below.",
+          "Issuance, plaque ownership, anti-duplicate claim, and revocation records: retained for as long as the official Honors service operates, to preserve credential verification, recovery, and revocation validity and prevent plaque ID reuse; while issued credentials remain valid, these records are not bulk-cleared on a fixed schedule.",
+          "Work submissions, review records, and standard operational logs: cleaned up periodically according to routine service retention cycles.",
+          "Backups: automatically expire under standard backup retention cycles.",
+          "You may request hiding or de-identification of your public display name at any time through the contact channels described below.",
         ],
       },
       {
         heading: "5. Privacy requests (hide, correct, or delete)",
         paragraphs: [
-          "Because Honors has no account system, privacy requests are handled manually by maintainers. Reach us through a private channel on the Contact page and NEVER post your DFB1. credential or personal redemption code publicly. After verifying plaque control privately, maintainers can hide or de-identify the record (keeping necessary tombstones so IDs and edition numbers are never reused) and handle associated private GitHub issues and outbox rows; historical backups expire naturally.",
+          "Because Honors has no user account system, privacy requests are handled manually by maintainers. Reach us through a private channel on the Contact page and NEVER post your DFB1. credential or personal redemption code publicly. After verifying control of the plaque privately, maintainers can hide, correct, or de-identify the record (keeping only minimal markers needed to prevent ID reuse) and clean up associated submission and review records; historical backups expire naturally.",
         ],
       },
     ],

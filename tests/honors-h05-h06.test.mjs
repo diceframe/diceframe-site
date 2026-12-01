@@ -8,6 +8,10 @@ import { infoContent } from "../src/content/info.ts";
 
 const schema = readFileSync(new URL("../workers/honors/schema.sql", import.meta.url), "utf8");
 const privacyMd = readFileSync(new URL("../PRIVACY.md", import.meta.url), "utf8");
+const honorsSubmitTsx = readFileSync(
+  new URL("../src/components/honors/HonorsSubmitSection.tsx", import.meta.url),
+  "utf8",
+);
 const { privateKey } = generateKeyPairSync("ed25519");
 const BADGE_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url");
 
@@ -216,32 +220,45 @@ test("H06-1: public /badge/api/honors never leaks private, pending, rejected, or
   assert.equal(wallList[0].id || wallList[0].holder_id, "DF-0001");
 });
 
-test("H06-2: PRIVACY.md and bilingual infoContent disclose online Honors boundaries, processors, DFB1 safety, and concrete retention policy", () => {
+test("H06-2: PRIVACY.md, bilingual infoContent, and submit form keep privacy notices concise without leaking internal architecture", () => {
   assert.match(privacyMd, /Self-hosted/i);
   assert.match(privacyMd, /Cloudflare/);
   assert.match(privacyMd, /Turnstile/);
   assert.match(privacyMd, /GitHub/);
   assert.match(privacyMd, /DFB1\./);
 
-  // No unresolved placeholders anywhere in the published policy.
-  for (const text of [privacyMd, JSON.stringify(infoContent.zh.privacy), JSON.stringify(infoContent.en.privacy)]) {
-    assert.doesNotMatch(text, /待维护者确认/);
-    assert.doesNotMatch(text, /Retention period pending|pending maintainer confirmation/i);
-  }
-
-  // Long-term ledger rationale, temporary-data cleanup, and hide/de-identify requests.
-  assert.match(privacyMd, /for as long as the official Honors service operates/i);
-  assert.match(privacyMd, /prevent(?:ing)? plaque ID reuse/i);
-  assert.match(privacyMd, /Temporary submission records/i);
-  assert.match(privacyMd, /default retention cycles/i);
-  assert.match(privacyMd, /hiding or de-identification/i);
-
   const zhText = JSON.stringify(infoContent.zh.privacy);
   const enText = JSON.stringify(infoContent.en.privacy);
 
+  // No unresolved placeholders and no internal repo/DB/ops implementation details leaked to users.
+  const leakedInternalPatterns = [
+    /待维护者确认/,
+    /Retention period pending|pending maintainer confirmation/i,
+    /honors-ops/i,
+    /Cloudflare D1|\bD1\b/,
+    /SHA-256/i,
+    /\boutbox\b|待发队列/i,
+    /\bArtifacts\b|发码\s*Artifacts/i,
+    /holder_id|badge_holders/i,
+    /pending\/approved\/rejected|pending\s*\/\s*approved/i,
+    /workers\/honors\/README\.md/i,
+    /私有\s*GitHub|private\s+(?:maintainer\s+)?GitHub/i,
+    /私有审核仓库|审核仓库/,
+  ];
+  for (const text of [privacyMd, zhText, enText, honorsSubmitTsx]) {
+    for (const pattern of leakedInternalPatterns) {
+      assert.doesNotMatch(text, pattern, `unexpected internal detail matched ${pattern}`);
+    }
+  }
+
+  // Long-term ledger rationale, periodic cleanup, and hide/de-identify requests.
+  assert.match(privacyMd, /for as long as the official Honors service operates/i);
+  assert.match(privacyMd, /prevent(?:ing)? plaque ID reuse/i);
+  assert.match(privacyMd, /routine service retention cycles/i);
+  assert.match(privacyMd, /hiding or de-identification/i);
+
   assert.match(zhText, /随官方荣誉服务持续保留/);
   assert.match(zhText, /编号复用/);
-  assert.match(zhText, /临时投稿记录/);
   assert.match(zhText, /定期清理/);
   assert.match(zhText, /隐藏或去标识化/);
 
@@ -249,8 +266,7 @@ test("H06-2: PRIVACY.md and bilingual infoContent disclose online Honors boundar
   assert.doesNotMatch(enText, /[㐀-鿿豈-﫿]/);
   assert.match(enText, /for as long as the official Honors service operates/i);
   assert.match(enText, /plaque ID reuse/i);
-  assert.match(enText, /Temporary submission records/i);
-  assert.match(enText, /default retention cycles/i);
+  assert.match(enText, /routine service retention cycles/i);
   assert.match(enText, /hiding or de-identification/i);
 
   for (const text of [zhText, enText]) {
