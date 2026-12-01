@@ -2072,12 +2072,44 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
   if (!badges.length || badges.some((id) => !knownIds.has(id))) {
     return jsonResponse({ ok: false, error: "At least one valid published badge ID is required." }, 400);
   }
-  const rawCount = body.count === undefined ? 1 : Number(body.count);
+  // Reject booleans explicitly: Number(true) would otherwise pass as 1.
+  const rawCount =
+    body.count === undefined
+      ? 1
+      : typeof body.count === "number"
+        ? body.count
+        : typeof body.count === "string" && /^\d+$/.test(body.count.trim())
+          ? Number(body.count.trim())
+          : Number.NaN;
   if (!Number.isInteger(rawCount) || rawCount < 1 || rawCount > 200) {
     return jsonResponse({ ok: false, error: "count must be an integer between 1 and 200." }, 400);
   }
   const count = rawCount;
-  const batch = typeof body.batch === "string" && body.batch.trim() ? body.batch.trim().slice(0, 48) : "admin";
+
+  // Restrict batch labels to a safe charset and reserve the internal
+  // self-claim batch so admin minting cannot impersonate the review flow.
+  let batch = "admin";
+  if (body.batch !== undefined && body.batch !== null) {
+    if (typeof body.batch !== "string") {
+      return jsonResponse({ ok: false, error: "batch must be a string." }, 400);
+    }
+    const trimmedBatch = body.batch.trim();
+    if (trimmedBatch) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/.test(trimmedBatch)) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: "batch may only use letters, digits, dot, underscore, or hyphen (max 48 characters).",
+          },
+          400,
+        );
+      }
+      if (trimmedBatch.toLowerCase() === "self_claim") {
+        return jsonResponse({ ok: false, error: "batch 'self_claim' is reserved." }, 400);
+      }
+      batch = trimmedBatch;
+    }
+  }
   const now = Math.floor(Date.now() / 1000);
   const badgeJson = JSON.stringify(badges);
 

@@ -37,9 +37,10 @@ The website does not use advertising cookies or third-party analytics trackers. 
 
 ## Data Retention
 
-- **Short-term operational data (submission issues, workflow artifacts, server logs)**: `[待维护者确认产品留存期限]` / `[Retention period pending maintainer confirmation]`.
-- **Issuance ledger, anti-duplicate claim records, and revocation tombstones**: Retained longer-term as necessary to preserve credential recovery, unique collector edition numbering, anti-duplicate claim integrity, and revocation enforcement (cannot be bulk-deleted on a daily schedule without breaking issued credentials); exact review/pruning policy: `[待维护者确认产品留存期限]` / `[Retention period pending maintainer confirmation]`.
-- **Controlled backups**: Retained until natural expiration under `[待维护者确认产品留存期限]` / `[Retention period pending maintainer confirmation]`.
+- **Issuance ledger, claim identifiers, anti-duplicate claim hashes, and revocation records**: Retained for as long as the official Honors service operates, to preserve credential verification, recovery, and revocation constraints — preventing plaque ID reuse and duplicate claims. These records cannot be bulk-deleted on a fixed schedule without breaking issued credentials.
+- **Short-term operational data (temporary submission records, private review notifications, server logs, and code-issuance artifacts)**: Cleaned up periodically according to the platform's and the operations team's default retention cycles.
+- **Controlled backups**: Retained until natural expiration under the standard backup lifecycle.
+- **Your choices**: You may request hiding or de-identification of your public attribution at any time through the privacy contact channel described below.
 
 ## Privacy Requests (Hide, Correct, or Delete)
 

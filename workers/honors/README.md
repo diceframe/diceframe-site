@@ -87,9 +87,26 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
    - 仅在私密通道核验申请人对目标铭牌（`holder_id`）或对应投稿邮箱的控制权。
 2. **D1 定向处置（保留防复用 tombstone）**：
    - **默认隐藏 / 去标识化**：将 `badge_holders` 目标行设为 `is_public = 0, wall_status = 'private'`（必要时将 `display_name` 替换为脱敏占位如 `[removed]`），绝不重置 `sqlite_sequence`，绝不重排或复用历史 `holder_id` 与 `badge_editions.edition_no`。
+   - **同步审核任务（若数据库已迁移 H03A 的 `honors_review_tasks` / `review_revision`）**：在同一次处置中递增 `review_revision = review_revision + 1`，并把该 `holder_id` 在 `honors_review_tasks` 中所有 `status = 'pending'` 的任务置为 `'superseded'`，避免隐私隐藏后残留孤儿待审任务。示例：
+
+     ```sql
+     UPDATE badge_holders
+     SET is_public = 0,
+         wall_status = 'private',
+         display_name = '[removed]',
+         review_revision = review_revision + 1,
+         updated_at = unixepoch()
+     WHERE holder_id = 'DF-0000';
+
+     UPDATE honors_review_tasks
+     SET status = 'superseded'
+     WHERE holder_id = 'DF-0000' AND status = 'pending';
+     ```
+
+     若该库尚未迁移 `review_revision` 或 `honors_review_tasks`，只执行上面的 `badge_holders` 更新时去掉 `review_revision` 一行，并跳过第二条语句；**不要**为单个隐私请求临时补表。
    - **清理待发队列**：删除该 `holder_id` 在 `honors_review_outbox` 中的待发记录。
    - **撤销与删除区分**：撤销（`revoked = 1`）保留身份与历史审计记录，不等于物理删除。
 3. **私有 GitHub Issue 与备份**：
    - 关闭 GitHub Issue 不等于删除其中的邮箱或投稿信息；如需清除投稿邮箱/内容，由仓库管理员编辑脱敏或永久删除对应私有 Issue。
-   - 历史受控备份与 Actions Artifacts 随既定留存周期自然到期（具体周期见 `[待维护者确认产品留存期限]`），不通过重写历史或全量清库处理单条隐私请求。
+   - 历史受控备份与 Actions Artifacts 随平台及运维默认保留周期自然到期（长期保留与临时清理的完整说明见 `PRIVACY.md` 与官网隐私页），不通过重写历史或全量清库处理单条隐私请求。
 4. **审计留痕**：记录处理时间、目标 `holder_id` 与操作类型（不记录用户原始邮箱、明文兑换码或 `DFB1.`）。

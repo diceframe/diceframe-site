@@ -130,6 +130,52 @@ test("H05-site-1: POST /badge/api/admin/codes is fail-closed disabled by default
   assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 1);
 });
 
+test("H05-site-2: legacy admin mint rejects invalid count and batch inputs with 400", async () => {
+  const d1 = createSqliteD1();
+  const env = {
+    HONORS_DB: d1,
+    BADGE_PRIVATE_KEY,
+    ADMIN_SECRET: "synth-admin-secret",
+    ENABLE_LEGACY_ADMIN_API: "true",
+  };
+  const post = (body) =>
+    handleHonorsApi(
+      new Request("https://diceframe.com/badge/api/admin/codes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer synth-admin-secret",
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+
+  const invalidBodies = [
+    { badges: ["pioneer"], count: true },
+    { badges: ["pioneer"], count: false },
+    { badges: ["pioneer"], count: 0 },
+    { badges: ["pioneer"], count: 201 },
+    { badges: ["pioneer"], count: 1.5 },
+    { badges: ["pioneer"], count: "1.5" },
+    { badges: ["pioneer"], count: 1, batch: "self_claim" },
+    { badges: ["pioneer"], count: 1, batch: "SELF_CLAIM" },
+    { badges: ["pioneer"], count: 1, batch: "bad batch!" },
+    { badges: ["pioneer"], count: 1, batch: "a".repeat(49) },
+    { badges: ["pioneer"], count: 1, batch: true },
+  ];
+  for (const body of invalidBodies) {
+    const res = await post(body);
+    assert.equal(res.status, 400, `${JSON.stringify(body)} should be rejected`);
+  }
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 0);
+
+  // Valid inputs (including a strictly parsed numeric string) still mint.
+  const ok = await post({ badges: ["pioneer"], count: "2", batch: "launch_v3" });
+  assert.equal(ok.status, 200);
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 2);
+});
+
 test("H06-1: public /badge/api/honors never leaks private, pending, rejected, or revoked display names", async () => {
   const d1 = createSqliteD1();
   const now = 1700000000;
@@ -170,22 +216,47 @@ test("H06-1: public /badge/api/honors never leaks private, pending, rejected, or
   assert.equal(wallList[0].id || wallList[0].holder_id, "DF-0001");
 });
 
-test("H06-2: PRIVACY.md and bilingual infoContent disclose online Honors boundaries, processors, DFB1 safety, and pending retention placeholder", () => {
+test("H06-2: PRIVACY.md and bilingual infoContent disclose online Honors boundaries, processors, DFB1 safety, and concrete retention policy", () => {
   assert.match(privacyMd, /Self-hosted/i);
   assert.match(privacyMd, /Cloudflare/);
   assert.match(privacyMd, /Turnstile/);
   assert.match(privacyMd, /GitHub/);
   assert.match(privacyMd, /DFB1\./);
-  assert.match(privacyMd, /\[待维护者确认产品留存期限\]/);
+
+  // No unresolved placeholders anywhere in the published policy.
+  for (const text of [privacyMd, JSON.stringify(infoContent.zh.privacy), JSON.stringify(infoContent.en.privacy)]) {
+    assert.doesNotMatch(text, /待维护者确认/);
+    assert.doesNotMatch(text, /Retention period pending|pending maintainer confirmation/i);
+  }
+
+  // Long-term ledger rationale, temporary-data cleanup, and hide/de-identify requests.
+  assert.match(privacyMd, /for as long as the official Honors service operates/i);
+  assert.match(privacyMd, /prevent(?:ing)? plaque ID reuse/i);
+  assert.match(privacyMd, /Temporary submission records/i);
+  assert.match(privacyMd, /default retention cycles/i);
+  assert.match(privacyMd, /hiding or de-identification/i);
 
   const zhText = JSON.stringify(infoContent.zh.privacy);
   const enText = JSON.stringify(infoContent.en.privacy);
+
+  assert.match(zhText, /随官方荣誉服务持续保留/);
+  assert.match(zhText, /编号复用/);
+  assert.match(zhText, /临时投稿记录/);
+  assert.match(zhText, /定期清理/);
+  assert.match(zhText, /隐藏或去标识化/);
+
+  // The English page must be fully English: no CJK characters at all.
+  assert.doesNotMatch(enText, /[㐀-鿿豈-﫿]/);
+  assert.match(enText, /for as long as the official Honors service operates/i);
+  assert.match(enText, /plaque ID reuse/i);
+  assert.match(enText, /Temporary submission records/i);
+  assert.match(enText, /default retention cycles/i);
+  assert.match(enText, /hiding or de-identification/i);
 
   for (const text of [zhText, enText]) {
     assert.match(text, /Cloudflare/);
     assert.match(text, /Turnstile/);
     assert.match(text, /GitHub/);
     assert.match(text, /DFB1\./);
-    assert.match(text, /\[待维护者确认产品留存期限\]/);
   }
 });

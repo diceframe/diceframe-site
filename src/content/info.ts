@@ -153,9 +153,10 @@ const zh: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "4. 数据留存期限",
         points: [
-          "短期运营数据（投稿 Issue、Actions 产物与访问日志）：[待维护者确认产品留存期限]。",
-          "签发账本、防重复领取记录与撤销标记：为保障凭据找回、藏品编号唯一性、防重复领取与撤销校验，无法按日自动清空；具体留存与清理周期：[待维护者确认产品留存期限]。",
-          "受控备份：按备份策略自然到期，具体周期：[待维护者确认产品留存期限]。",
+          "签发账本、领取编号、防重领哈希与撤销记录：随官方荣誉服务持续保留，用于维持凭据核验、找回与撤销约束，避免编号复用与重复领取；在已签发凭据仍然有效的前提下，这些记录无法按固定周期整体清除。",
+          "临时投稿记录、私有审核通知、运行日志与发码 Artifacts：按平台及运维默认保留周期定期清理。",
+          "受控备份：按标准备份生命周期自然到期。",
+          "你可以随时通过下方隐私联系渠道，请求隐藏或去标识化你的公开署名。",
         ],
       },
       {
@@ -350,9 +351,10 @@ const en: Record<InfoPageId, InfoPageContent> = {
       {
         heading: "4. Data retention",
         points: [
-          "Short-term operational data (submission issues, workflow artifacts, logs): [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
-          "Issuance ledger, anti-duplicate claim records, and revocation tombstones: retained longer-term as needed for recovery, unique edition numbering, anti-duplicate integrity, and revocation enforcement; exact schedule: [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
-          "Controlled backups: expire naturally under [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
+          "Issuance ledger, claim identifiers, anti-duplicate claim hashes, and revocation records: retained for as long as the official Honors service operates, to preserve credential verification, recovery, and revocation constraints and to prevent plaque ID reuse and duplicate claims; while issued credentials remain valid, these records cannot be cleared on a fixed schedule.",
+          "Temporary submission records, private review notifications, server logs, and code-issuance artifacts: cleaned up periodically according to the platform's and the operations team's default retention cycles.",
+          "Controlled backups: retained until natural expiration under the standard backup lifecycle.",
+          "You may request hiding or de-identification of your public attribution at any time through the privacy contact channel described below.",
         ],
       },
       {
