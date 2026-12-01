@@ -50,6 +50,12 @@ function createDb(seed = {}) {
       .reduce((acc, e) => Math.max(acc, e.edition_no), 0);
 
   function exec(query, args) {
+    // This fake models a pre-H03A database (no review task/outbox columns);
+    // the real probe reports the missing schema, which is the only condition
+    // the worker is allowed to treat as "tasks unsupported".
+    if (query.includes("AS outbox_task_id")) {
+      throw new Error("no such table: honors_review_tasks");
+    }
     if (query.startsWith("SELECT code_hash, badge_ids_json, batch, status, holder_id, claimed_at, max_uses, used_count, expires_at FROM redemption_codes WHERE code_hash = ?")) {
       return { results: [codes.get(args[0])].filter(Boolean), meta: {} };
     }
@@ -247,12 +253,13 @@ function createDb(seed = {}) {
     if (query.startsWith("SELECT flagged FROM badge_holders LIMIT 1")) {
       return { results: [], meta: {} };
     }
-    if (query.startsWith("UPDATE badge_holders SET flagged = ?")) {
+    if (query.startsWith("UPDATE badge_holders SET flagged = CASE WHEN ? = 1")) {
       const [flag, holderId, opId, opToken] = args;
       if (args.length > 2 && !opMatches(opId, opToken)) return { results: [], meta: { changes: 0 } };
       const row = holders.get(holderId);
       if (!row) return { results: [], meta: { changes: 0 } };
-      row.flagged = flag;
+      // Sticky: the real SQL never clears an existing flag.
+      row.flagged = flag === 1 ? 1 : (row.flagged ?? 0);
       return { results: [], meta: { changes: 1 } };
     }
     // Only the pre-check; the code-minting INSERT contains the same subquery.
