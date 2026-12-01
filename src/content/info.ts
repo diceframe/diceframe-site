@@ -110,38 +110,58 @@ const zh: Record<InfoPageId, InfoPageContent> = {
   privacy: {
     title: "隐私政策 — DiceFrame",
     description:
-      "DiceFrame 官网不使用 Cookie 与分析追踪；自托管实例的数据完全留在你自己的服务器上。",
+      "区分自托管 DiceFrame 主程序与官网在线荣誉服务的数据边界、公开与私有数据范围、第三方处理方及人工隐私请求流程。",
     heading: "隐私政策",
-    lead: "DiceFrame 是开源、自托管的软件。项目方不运营托管服务，也不收集终端用户的个人数据。",
+    lead: "DiceFrame 主程序是开源、自托管软件；官网同时提供可选的在线纪念荣誉服务。两者的数据处理边界相互独立，说明如下。",
     sections: [
       {
-        heading: "本网站收集什么",
+        heading: "1. 自托管主程序（本地运行）",
         paragraphs: [
-          "diceframe.com 是托管在 Cloudflare 上的信息展示网站，不使用 Cookie、分析脚本或任何形式的用户追踪。Cloudflare 可能按其隐私政策保留标准的 HTTP 访问日志（IP 地址、User-Agent、时间戳）。",
+          "你在自己设备上部署 DiceFrame 后，游戏存档、角色卡、API Key、聊天记录等数据全部留在你自己的基础设施中。项目方无法访问你的实例，也不收集任何遥测数据。你接入第三方大模型服务时，请求由你的服务器直接发往对应服务商，请查阅其隐私政策。",
+        ],
+      },
+      {
+        heading: "2. 官网与在线荣誉服务处理的数据",
+        paragraphs: [
+          "diceframe.com 不使用广告 Cookie 或第三方统计追踪脚本。当你主动使用荣誉墙、兑换码领取、找回或作品投稿功能时，我们会按最小必要原则处理以下数据：",
+        ],
+        points: [
+          "公开数据（仅在你主动勾选公开并通过审核后）：自选署名、所获勋章、藏品编号与铭牌号（DF-xxxx）。署名仅为用户自选昵称，不代表实名认证。已撤销铭牌仅公开最小化的 holder_id 列表用于离线撤销核验，不公开署名或邮箱。",
+          "私有数据（存储在私有 Cloudflare D1，不对外公开）：兑换与恢复记录、兑换码 SHA-256 哈希、自助领取加密恢复凭据、审核状态（pending/approved/rejected/private/revoked），以及用于限流和防重复领取的 IP 哈希与作品链接哈希（注意：IP 哈希仅作弱防刷去重信号，并非完全匿名）。",
+          "作品投稿数据（/honors#submit）：你提交的作品链接、联系邮箱、申请类别与简短说明会发送至维护者私有 GitHub 审核仓库（diceframe/honors-ops），仅用于审核与私发兑换码。关闭 Issue 并不等同于物理删除其中内容。",
+          "凭据安全提示：DFB1. 领取码与个人一次性兑换码可用于授权合并或找回铭牌，请勿公开分享或截图；全服公开活动码不能证明个人归属，也不能用于找回。",
+        ],
+      },
+      {
+        heading: "3. 第三方处理方",
+        points: [
+          "Cloudflare：提供官网托管、Workers、D1 数据库及标准 HTTP 访问日志。",
+          "Cloudflare Turnstile：在兑换、自助领取与作品投稿入口提供人机安全验证。",
+          "GitHub：维护者私有仓库用于接收荣誉署名审核与作品投稿 Issue。",
         ],
         links: [
           {
             label: "Cloudflare 隐私政策",
             href: "https://www.cloudflare.com/privacypolicy/",
           },
+          {
+            label: "GitHub 隐私声明",
+            href: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+          },
         ],
       },
       {
-        heading: "自托管实例",
-        paragraphs: [
-          "你在自己服务器上部署 DiceFrame 后，存档、角色卡、API Key、聊天记录等数据都只保存在你的基础设施中。项目方无法访问你的实例，也不接收任何遥测或统计数据。你需要自行负责所部署实例的数据处理与隐私合规。",
+        heading: "4. 数据留存期限",
+        points: [
+          "短期运营数据（投稿 Issue、Actions 产物与访问日志）：[待维护者确认产品留存期限]。",
+          "签发账本、防重复领取记录与撤销标记：为保障凭据找回、藏品编号唯一性、防重复领取与撤销校验，无法按日自动清空；具体留存与清理周期：[待维护者确认产品留存期限]。",
+          "受控备份：按备份策略自然到期，具体周期：[待维护者确认产品留存期限]。",
         ],
       },
       {
-        heading: "第三方服务",
+        heading: "5. 隐私更正、隐藏与删除请求",
         paragraphs: [
-          "DiceFrame 使用你提供的 API Key 连接第三方大模型服务（如 OpenAI、Anthropic 或兼容接口），连接由你的服务器直接发起。请阅读你所选服务商的隐私政策。",
-        ],
-      },
-      {
-        heading: "联系与变更",
-        paragraphs: [
-          "对本政策有疑问，请通过联系页面与我们沟通。政策更新会发布在本页，并同步修改页面底部的“最后更新”日期。",
+          "荣誉系统不建立用户账号，隐私请求由维护者人工核验处理。请通过联系页面的私密渠道发起请求，切勿在公开 Issue 或群聊中贴出 DFB1. 凭据或个人兑换码。核验对铭牌的控制权后，维护者可为你隐藏或去标识化处理指定记录（保留必要的防复用占位标记，不重新分配历史编号），并同步处理关联的私有审核/投稿 Issue 与待发队列；既有备份将随生命周期自然到期。",
         ],
       },
     ],
@@ -287,38 +307,58 @@ const en: Record<InfoPageId, InfoPageContent> = {
   privacy: {
     title: "Privacy Policy — DiceFrame",
     description:
-      "The DiceFrame website uses no cookies or analytics trackers; data in self-hosted instances stays entirely on your own server.",
+      "Data boundaries between self-hosted DiceFrame software and the official online Honors service, public vs. private data, third-party processors, and manual privacy requests.",
     heading: "Privacy Policy",
-    lead: "DiceFrame is open-source, self-hosted software. The project operates no hosted service and does not collect personal data from end users.",
+    lead: "DiceFrame software is open-source and self-hosted; this website also operates the optional official Honors service. Their data boundaries are separate and documented below.",
     sections: [
       {
-        heading: "What this website collects",
+        heading: "1. Self-hosted DiceFrame software",
         paragraphs: [
-          "diceframe.com is an informational site hosted on Cloudflare. It does not use cookies, analytics scripts, or any form of user tracking. Cloudflare may retain standard HTTP logs (IP address, User-Agent, timestamp) under its own privacy policy.",
+          "When you deploy DiceFrame on your own server, all game saves, character sheets, LLM API keys, and chat logs stay on your own infrastructure. The project has no access to your instance and collects no telemetry. Requests to third-party LLM providers go directly from your server under those providers' privacy policies.",
+        ],
+      },
+      {
+        heading: "2. Official website & online Honors service",
+        paragraphs: [
+          "diceframe.com uses no advertising cookies or analytics trackers. When you voluntarily use the Honors wall, code redemption, recovery, or work submission form, we process only the minimum data needed:",
+        ],
+        points: [
+          "Public data (only if you opt in and pass review): your chosen display name, awarded badges, collector edition numbers, and plaque ID (DF-xxxx). Display names are user-chosen handles, not verified real identities. Revoked plaques are published only as a minimal holder_id list for offline revocation checks, without display names or emails.",
+          "Private data (stored in private Cloudflare D1, never published): redemption and recovery records, SHA-256 hashes of codes, encrypted self-claim recovery secrets, moderation status (pending/approved/rejected/private/revoked), and SHA-256 hashes of IP addresses and submission URLs for anti-abuse deduplication (note: IP hashes are weak deduplication signals, not true anonymization).",
+          "Work submissions (/honors#submit): your work URL, contact email, badge category, and optional note are sent to the maintainers' private GitHub repository (diceframe/honors-ops) solely for review and sending a redemption code. Closing a GitHub issue does not automatically erase personal data inside it.",
+          "Credential safety: DFB1. badge credentials and personal redemption codes can authorize merging or recovering your plaque — never share or screenshot them publicly. Shared campaign codes cannot prove personal ownership or recover a plaque.",
+        ],
+      },
+      {
+        heading: "3. Third-party processors",
+        points: [
+          "Cloudflare: website hosting, Workers, D1 database, and standard HTTP access logs.",
+          "Cloudflare Turnstile: bot/abuse verification on redemption, self-claim, and submission forms.",
+          "GitHub: private maintainer repository receiving wall-review and work-submission issues.",
         ],
         links: [
           {
             label: "Cloudflare privacy policy",
             href: "https://www.cloudflare.com/privacypolicy/",
           },
+          {
+            label: "GitHub privacy statement",
+            href: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+          },
         ],
       },
       {
-        heading: "Self-hosted instances",
-        paragraphs: [
-          "When you deploy DiceFrame on your own server, all data — game saves, character sheets, API keys, chat logs — stays on your infrastructure. The project has no access to your instance and receives no telemetry or analytics. You are responsible for the data handling and privacy practices of your own deployment.",
+        heading: "4. Data retention",
+        points: [
+          "Short-term operational data (submission issues, workflow artifacts, logs): [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
+          "Issuance ledger, anti-duplicate claim records, and revocation tombstones: retained longer-term as needed for recovery, unique edition numbering, anti-duplicate integrity, and revocation enforcement; exact schedule: [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
+          "Controlled backups: expire naturally under [待维护者确认产品留存期限] / [Retention period pending maintainer confirmation].",
         ],
       },
       {
-        heading: "Third-party services",
+        heading: "5. Privacy requests (hide, correct, or delete)",
         paragraphs: [
-          "DiceFrame connects to third-party LLM providers (such as OpenAI, Anthropic, or compatible APIs) using API keys you provide. Those connections are made directly from your server. Please review the privacy policy of the provider you choose.",
-        ],
-      },
-      {
-        heading: "Contact and changes",
-        paragraphs: [
-          "If you have questions about this policy, reach us through the contact page. Updates are published on this page and the “Last updated” date in the footer is revised accordingly.",
+          "Because Honors has no account system, privacy requests are handled manually by maintainers. Reach us through a private channel on the Contact page and NEVER post your DFB1. credential or personal redemption code publicly. After verifying plaque control privately, maintainers can hide or de-identify the record (keeping necessary tombstones so IDs and edition numbers are never reused) and handle associated private GitHub issues and outbox rows; historical backups expire naturally.",
         ],
       },
     ],

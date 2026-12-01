@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { handleHonorsApi } from "../src/honors/api.ts";
+import { infoContent } from "../src/content/info.ts";
+
+const schema = readFileSync(new URL("../workers/honors/schema.sql", import.meta.url), "utf8");
+const privacyMd = readFileSync(new URL("../PRIVACY.md", import.meta.url), "utf8");
+const { privateKey } = generateKeyPairSync("ed25519");
+const BADGE_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url");
+
+function createSqliteD1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(schema);
+
+  const statement = (sql) => {
+    let args = [];
+    const runSync = () => {
+      const result = db.prepare(sql).run(...args);
+      return {
+        results: [],
+        success: true,
+        meta: {
+          changes: Number(result.changes),
+          last_row_id: Number(result.lastInsertRowid),
+        },
+      };
+    };
+    return {
+      bind(...values) {
+        args = values;
+        return this;
+      },
+      first() {
+        return Promise.resolve(db.prepare(sql).get(...args) ?? null);
+      },
+      all() {
+        return Promise.resolve({ results: db.prepare(sql).all(...args), success: true, meta: {} });
+      },
+      run() {
+        return Promise.resolve(runSync());
+      },
+      syncRun: runSync,
+    };
+  };
+
+  return {
+    db,
+    prepare: statement,
+    batch(statements) {
+      db.exec("BEGIN");
+      const results = [];
+      try {
+        for (const s of statements) results.push(s.syncRun());
+        db.exec("COMMIT");
+      } catch (exc) {
+        db.exec("ROLLBACK");
+        throw exc;
+      }
+      return Promise.resolve(results);
+    },
+  };
+}
+
+test("H05-site-1: POST /badge/api/admin/codes is fail-closed disabled by default even when ADMIN_SECRET is set", async () => {
+  const d1 = createSqliteD1();
+  const req = () =>
+    new Request("https://diceframe.com/badge/api/admin/codes", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer synth-admin-secret",
+      },
+      body: JSON.stringify({ badges: ["pioneer"], count: 1 }),
+    });
+
+  // 1. Default (ENABLE_LEGACY_ADMIN_API unset): 403 disabled, zero DB writes.
+  const rDefault = await handleHonorsApi(req(), {
+    HONORS_DB: d1,
+    BADGE_PRIVATE_KEY,
+    ADMIN_SECRET: "synth-admin-secret",
+  });
+  assert.equal(rDefault.status, 403);
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 0);
+
+  // 2. Explicitly enabled + wrong secret: 401 unauthorized, zero DB writes.
+  const rUnauth = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/api/admin/codes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer wrong" },
+      body: JSON.stringify({ badges: ["pioneer"], count: 1 }),
+    }),
+    {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      ADMIN_SECRET: "synth-admin-secret",
+      ENABLE_LEGACY_ADMIN_API: "true",
+    },
+  );
+  assert.equal(rUnauth.status, 401);
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 0);
+
+  // 3. Explicitly enabled + unknown badge ID: 400 rejected, zero DB writes.
+  const rBadBadge = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/api/admin/codes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer synth-admin-secret" },
+      body: JSON.stringify({ badges: ["unknown_badge_xyz"], count: 1 }),
+    }),
+    {
+      HONORS_DB: d1,
+      BADGE_PRIVATE_KEY,
+      ADMIN_SECRET: "synth-admin-secret",
+      ENABLE_LEGACY_ADMIN_API: "true",
+    },
+  );
+  assert.equal(rBadBadge.status, 400);
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 0);
+
+  // 4. Explicitly enabled + valid secret & badge: 200 ok.
+  const rOk = await handleHonorsApi(req(), {
+    HONORS_DB: d1,
+    BADGE_PRIVATE_KEY,
+    ADMIN_SECRET: "synth-admin-secret",
+    ENABLE_LEGACY_ADMIN_API: "true",
+  });
+  assert.equal(rOk.status, 200);
+  assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM redemption_codes").get().n, 1);
+});
+
+test("H06-1: public /badge/api/honors never leaks private, pending, rejected, or revoked display names", async () => {
+  const d1 = createSqliteD1();
+  const now = 1700000000;
+  d1.db.exec(`
+    INSERT INTO badge_holders (holder_id, display_name, badges_json, is_public, wall_status, flagged, revoked, issued_at, updated_at) VALUES
+      ('DF-0001', 'ApprovedPublicName', '["pioneer"]', 1, 'approved', 0, 0, ${now}, ${now}),
+      ('DF-0002', 'SecretPrivateName', '["pioneer"]', 0, 'private', 0, 0, ${now}, ${now}),
+      ('DF-0003', 'SecretPendingName', '["pioneer"]', 1, 'pending', 0, 0, ${now}, ${now}),
+      ('DF-0004', 'SecretRejectedName', '["pioneer"]', 0, 'rejected', 0, 0, ${now}, ${now}),
+      ('DF-0005', 'SecretRevokedName', '["pioneer"]', 1, 'approved', 0, 1, ${now}, ${now});
+
+    INSERT INTO badge_editions (badge_id, holder_id, edition_no, awarded_at) VALUES
+      ('pioneer', 'DF-0001', 1, ${now}),
+      ('pioneer', 'DF-0002', 2, ${now}),
+      ('pioneer', 'DF-0003', 3, ${now}),
+      ('pioneer', 'DF-0004', 4, ${now}),
+      ('pioneer', 'DF-0005', 5, ${now});
+  `);
+
+  const res = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/api/honors", { method: "GET" }),
+    { HONORS_DB: d1, BADGE_PRIVATE_KEY },
+  );
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  const json = JSON.parse(text);
+
+  assert.equal(text.includes("ApprovedPublicName"), true);
+  assert.equal(text.includes("SecretPrivateName"), false);
+  assert.equal(text.includes("SecretPendingName"), false);
+  assert.equal(text.includes("SecretRejectedName"), false);
+  assert.equal(text.includes("SecretRevokedName"), false);
+
+  // Revoked list only exposes minimal holder_id, no display name.
+  assert.deepEqual(json.revoked, ["DF-0005"]);
+  const wallList = json.entries || json.holders || json.items || [];
+  assert.equal(wallList.length, 1);
+  assert.equal(wallList[0].id || wallList[0].holder_id, "DF-0001");
+});
+
+test("H06-2: PRIVACY.md and bilingual infoContent disclose online Honors boundaries, processors, DFB1 safety, and pending retention placeholder", () => {
+  assert.match(privacyMd, /Self-hosted/i);
+  assert.match(privacyMd, /Cloudflare/);
+  assert.match(privacyMd, /Turnstile/);
+  assert.match(privacyMd, /GitHub/);
+  assert.match(privacyMd, /DFB1\./);
+  assert.match(privacyMd, /\[待维护者确认产品留存期限\]/);
+
+  const zhText = JSON.stringify(infoContent.zh.privacy);
+  const enText = JSON.stringify(infoContent.en.privacy);
+
+  for (const text of [zhText, enText]) {
+    assert.match(text, /Cloudflare/);
+    assert.match(text, /Turnstile/);
+    assert.match(text, /GitHub/);
+    assert.match(text, /DFB1\./);
+    assert.match(text, /\[待维护者确认产品留存期限\]/);
+  }
+});

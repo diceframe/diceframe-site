@@ -15,8 +15,10 @@ export interface HonorsEnv {
   HONORS_DB?: D1DatabaseLike;
   /** PKCS#8 DER Ed25519 private key encoded as base64url (Cloudflare Secret). */
   BADGE_PRIVATE_KEY?: string;
-  /** Optional Bearer token for POST /badge/api/admin/codes (Cloudflare Secret). */
+  /** Optional Bearer token for legacy POST /badge/api/admin/codes (disabled by default unless ENABLE_LEGACY_ADMIN_API="true"). */
   ADMIN_SECRET?: string;
+  /** Explicit opt-in flag ("true") required to enable legacy POST /badge/api/admin/codes. Official production minting uses private honors-ops Actions. */
+  ENABLE_LEGACY_ADMIN_API?: string;
   /** Optional remote badge catalog JSON URL (e.g. from diceframe-content). */
   HONORS_CATALOG_URL?: string;
   /** Optional comma-separated blocked terms for display name filtering (Cloudflare Secret). */
@@ -2042,9 +2044,15 @@ async function timingSafeEqual(a: string, b: string): Promise<boolean> {
 }
 
 async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise<Response> {
+  // H05: Official production code minting is consolidated in private honors-ops Actions.
+  // Public Worker admin minting is fail-closed disabled by default unless explicitly opted in.
+  const explicitlyEnabled = String(env.ENABLE_LEGACY_ADMIN_API || "").trim().toLowerCase() === "true";
   const secret = (env.ADMIN_SECRET || "").trim();
-  if (!secret || !env.HONORS_DB) {
-    return jsonResponse({ ok: false, error: "Admin endpoint disabled." }, 403);
+  if (!explicitlyEnabled || !secret || !env.HONORS_DB) {
+    return jsonResponse(
+      { ok: false, code: "admin_disabled", error: "Admin code minting endpoint is disabled." },
+      403,
+    );
   }
   const auth = request.headers.get("Authorization") || "";
   if (!(await timingSafeEqual(auth, `Bearer ${secret}`))) {
@@ -2060,10 +2068,15 @@ async function handleAdminCreateCodes(request: Request, env: HonorsEnv): Promise
 
   const rawBadges = Array.isArray(body.badges) ? body.badges.map(String) : [];
   const badges = dedupeBadges([rawBadges]);
-  if (!badges.length) {
-    return jsonResponse({ ok: false, error: "At least one valid badge ID is required." }, 400);
+  const knownIds = new Set(BUILTIN_CATALOG.map((b) => b.id));
+  if (!badges.length || badges.some((id) => !knownIds.has(id))) {
+    return jsonResponse({ ok: false, error: "At least one valid published badge ID is required." }, 400);
   }
-  const count = Math.max(1, Math.min(200, Number(body.count || 1) || 1));
+  const rawCount = body.count === undefined ? 1 : Number(body.count);
+  if (!Number.isInteger(rawCount) || rawCount < 1 || rawCount > 200) {
+    return jsonResponse({ ok: false, error: "count must be an integer between 1 and 200." }, 400);
+  }
+  const count = rawCount;
   const batch = typeof body.batch === "string" && body.batch.trim() ? body.batch.trim().slice(0, 48) : "admin";
   const now = Math.floor(Date.now() / 1000);
   const badgeJson = JSON.stringify(badges);

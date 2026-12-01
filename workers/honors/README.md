@@ -77,3 +77,19 @@ node workers/honors/scripts/gen-codes.mjs --badges pioneer --count 50 --batch la
 > 徽章变化都不会让旧凭据失效；但仍不要把旧版 0002 的重排逻辑重新执行一遍。
 > 如果线上已经执行过旧版 0002，序号本身无法还原，建议在公告/FAQ 中说明“编号以
 > 官网当前显示为准”，并确认 `2026-11-30-editions-backfill.sql` 已应用。
+
+## 人工隐私请求处置流程（H06，无账号系统）
+
+当用户请求隐藏、更正或删除其荣誉墙/投稿相关数据时，按以下最小人工流程执行（**绝不复用全量清库**）：
+
+1. **接收与私密核验**：
+   - 通过私密维护者渠道受理请求；**切勿要求用户在公开 Issue 或群聊中贴出 `DFB1.` 凭据或个人兑换码**。
+   - 仅在私密通道核验申请人对目标铭牌（`holder_id`）或对应投稿邮箱的控制权。
+2. **D1 定向处置（保留防复用 tombstone）**：
+   - **默认隐藏 / 去标识化**：将 `badge_holders` 目标行设为 `is_public = 0, wall_status = 'private'`（必要时将 `display_name` 替换为脱敏占位如 `[removed]`），绝不重置 `sqlite_sequence`，绝不重排或复用历史 `holder_id` 与 `badge_editions.edition_no`。
+   - **清理待发队列**：删除该 `holder_id` 在 `honors_review_outbox` 中的待发记录。
+   - **撤销与删除区分**：撤销（`revoked = 1`）保留身份与历史审计记录，不等于物理删除。
+3. **私有 GitHub Issue 与备份**：
+   - 关闭 GitHub Issue 不等于删除其中的邮箱或投稿信息；如需清除投稿邮箱/内容，由仓库管理员编辑脱敏或永久删除对应私有 Issue。
+   - 历史受控备份与 Actions Artifacts 随既定留存周期自然到期（具体周期见 `[待维护者确认产品留存期限]`），不通过重写历史或全量清库处理单条隐私请求。
+4. **审计留痕**：记录处理时间、目标 `holder_id` 与操作类型（不记录用户原始邮箱、明文兑换码或 `DFB1.`）。
