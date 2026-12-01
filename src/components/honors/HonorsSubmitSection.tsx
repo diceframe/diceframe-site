@@ -82,7 +82,7 @@ const COPY = {
     noteLabel: "简短说明（可选）",
     notePlaceholder: "简单介绍你的作品亮点…",
     privacyNote:
-      "隐私承诺：邮箱仅写入维护者私有审核队列，用于发送兑换码，绝不公开展示，也不做任何商业推送。",
+      "隐私说明：你提交的作品链接、联系邮箱与说明会发送至维护者私有 GitHub 审核仓库（diceframe/honors-ops），仅用于审核与私发兑换码，绝不公开展示，也不做任何商业推送。详情见隐私政策。",
     verifyLoading: "正在加载人机安全验证…",
     verifyFailed: "人机验证加载失败，请刷新页面或检查网络后重试。",
     needVerify: "请先完成上方人机安全验证。",
@@ -123,7 +123,7 @@ const COPY = {
     noteLabel: "Short Note (optional)",
     notePlaceholder: "Briefly describe your work...",
     privacyNote:
-      "Privacy: Your email goes strictly into our private maintainer review queue to send your code and is never published.",
+      "Privacy notice: Your submitted work link, contact email, and note are sent to our private maintainer GitHub repository (diceframe/honors-ops) solely for review and delivering your code, and are never published. See our Privacy Policy for details.",
     verifyLoading: "Loading human verification...",
     verifyFailed: "Could not load verification widget. Please refresh and try again.",
     needVerify: "Please complete the human verification check first.",

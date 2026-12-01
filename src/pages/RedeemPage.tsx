@@ -121,7 +121,7 @@ const copy = {
       },
       {
         q: "活动兑换码和 DFB1. 领取码有什么区别？",
-        a: "DF-XXXX-... 是一次性活动兑换码，只能在本页兑换；提交后生成的 DFB1.... 才是你的专属勋章领取码，请复制后贴进客户端「设置 → 荣誉殿堂」点亮。",
+        a: "DF-XXXX-... 是一次性活动兑换码，只能在本页兑换；提交后生成的 DFB1.... 才是你的专属勋章领取码，请复制后贴进客户端「设置 → 荣誉殿堂」点亮。DFB1. 领取码与个人兑换码均可用于授权合并或找回铭牌，请勿公开分享或截图。",
       },
       {
         q: "换电脑或重装后勋章还在吗？",
@@ -231,7 +231,7 @@ const copy = {
       },
       {
         q: "What is the difference between a redemption code and a DFB1. badge code?",
-        a: "DF-XXXX-... is a one-time event code redeemed on this page. The DFB1.... string generated here is your personal badge code to paste into DiceFrame Settings → Honors.",
+        a: "DF-XXXX-... is a one-time event code redeemed on this page. The DFB1.... string generated here is your personal badge code to paste into DiceFrame Settings → Honors. Both DFB1. credentials and personal redemption codes can authorize merging or recovering your plaque — do not share or screenshot them publicly.",
       },
       {
         q: "Will I keep my badges on a new computer?",
