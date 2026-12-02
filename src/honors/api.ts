@@ -3004,7 +3004,11 @@ async function handleSelfClaim(request: Request, env: HonorsEnv): Promise<Respon
   return jsonResponse({ ok: true, code, claim_secret: secret });
 }
 
-async function handleBadgeImage(id: string, env: HonorsEnv): Promise<Response> {
+async function handleBadgeImage(
+  id: string,
+  env: HonorsEnv,
+  headOnly = false,
+): Promise<Response> {
   if (!BADGE_ID_RE.test(id)) return new Response("Not found", { status: 404 });
   const catalog = await loadCatalog(env);
   const entry = catalog.find((item) => item.id === id);
@@ -3013,7 +3017,7 @@ async function handleBadgeImage(id: string, env: HonorsEnv): Promise<Response> {
     entry as Parameters<typeof buildSiteBadgeSvg>[0],
     `img-${id}`,
   );
-  return new Response(svg, {
+  return new Response(headOnly ? null : svg, {
     status: 200,
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
@@ -3031,8 +3035,8 @@ export async function handleHonorsApi(
   const pathname = url.pathname.replace(/^\/badge(?=\/|$)/, "") || "/";
 
   const badgeImage = /^\/badges\/([a-z0-9][a-z0-9_-]{0,47})\.svg$/.exec(pathname);
-  if (request.method === "GET" && badgeImage) {
-    return handleBadgeImage(badgeImage[1], env);
+  if ((request.method === "GET" || request.method === "HEAD") && badgeImage) {
+    return handleBadgeImage(badgeImage[1], env, request.method === "HEAD");
   }
   if (request.method === "POST" && pathname === "/api/claim") {
     return handleSelfClaim(request, env);

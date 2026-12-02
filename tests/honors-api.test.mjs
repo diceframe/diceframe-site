@@ -1081,4 +1081,11 @@ test("catalog exposes stargazer counter badge and renders star-crest SVG artwork
   const svgText = await svgRes.text();
   assert.match(svgText, /#1d356e/);
   assert.match(svgText, /150,76 156\.8,93\.7/);
+
+  const headRes = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/badges/stargazer.svg", { method: "HEAD" }),
+    makeEnv(db),
+  );
+  assert.equal(headRes.status, 200);
+  assert.match(headRes.headers.get("content-type") ?? "", /image\/svg\+xml/);
 });

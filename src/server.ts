@@ -127,7 +127,10 @@ export default {
       });
     }
 
-    if (url.pathname.startsWith("/badge/api/")) {
+    if (
+      url.pathname.startsWith("/badge/api/") ||
+      url.pathname.startsWith("/badge/badges/")
+    ) {
       const apiResponse = await handleHonorsApi(
         request,
         (env ?? {}) as HonorsEnv,
