@@ -36,6 +36,9 @@ export interface PublicCampaign {
   expires_at: number | null;
 }
 
+/** Canonical badge id for the GitHub Star commemorative badge. */
+export const STAR_BADGE_ID = "stargazer";
+
 /** Every badge a campaign awards: the normalized list, or `badge_id` split on commas. */
 export function resolveCampaignBadgeIds(campaign: PublicCampaign): string[] {
   const rawIds = Array.isArray(campaign.badge_ids)
@@ -47,6 +50,15 @@ export function resolveCampaignBadgeIds(campaign: PublicCampaign): string[] {
     if (id && !ids.includes(id)) ids.push(id);
   }
   return ids;
+}
+
+/** True when a live public-code campaign rewards the GitHub Star badge. */
+export function isStarCampaign(campaign: PublicCampaign): boolean {
+  return (
+    !campaign.claim &&
+    Boolean(String(campaign.code ?? "").trim()) &&
+    resolveCampaignBadgeIds(campaign).includes(STAR_BADGE_ID)
+  );
 }
 
 export interface SiteBadgeDefinition {

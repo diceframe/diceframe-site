@@ -37,11 +37,13 @@ const {
   writeSavedPlaque,
   readCampaignClaimState,
   rememberClaimedCampaignCode,
+  rememberStarUnlocked,
   pruneClaimedCampaignCodes,
   readOrCreateSelfClaimSecret,
   writeSelfClaimSecret,
   isCampaignClaimed,
 } = await import("../src/honors/campaignState.ts");
+const { isStarCampaign, STAR_BADGE_ID } = await import("../src/config/honors.ts");
 const { displayedPrivacy, privacySubmission } = await import("../src/honors/privacy.ts");
 
 test("a saved plaque round-trips its privacy state", () => {
@@ -160,4 +162,32 @@ test("a failed credential save reports failure", () => {
     writeSavedPlaque({ token: "DFB1.a.b", id: "DF-0001", name: "测试" }),
     true,
   );
+});
+
+test("GitHub Star campaigns are recognized and unlock state persists per slug", () => {
+  storage.clear();
+  const starCampaign = {
+    slug: "github_star",
+    badge_id: STAR_BADGE_ID,
+    badge_ids: [STAR_BADGE_ID],
+    code: "DF-STAR-DICEFRAME",
+    title_zh: "点亮 Star 领勋章",
+    title_en: "Star on GitHub",
+    summary_zh: "",
+    summary_en: "",
+    expires_at: null,
+  };
+  const regularCampaign = {
+    ...starCampaign,
+    slug: "voyage_launch",
+    badge_id: "voyage_mark",
+    badge_ids: ["voyage_mark"],
+  };
+  assert.equal(isStarCampaign(starCampaign), true);
+  assert.equal(isStarCampaign(regularCampaign), false);
+  assert.equal(readCampaignClaimState().starUnlockedSlugs.has("github_star"), false);
+
+  const next = rememberStarUnlocked("github_star");
+  assert.equal(next.starUnlockedSlugs.has("github_star"), true);
+  assert.equal(readCampaignClaimState().starUnlockedSlugs.has("github_star"), true);
 });

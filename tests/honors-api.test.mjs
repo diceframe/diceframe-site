@@ -1054,3 +1054,31 @@ test("the wall background drain retries a due review notification", async () => 
   assert.equal(notifications.length, 1);
   assert.equal(db.reviewOutbox.size, 0);
 });
+
+test("catalog exposes stargazer counter badge and renders star-crest SVG artwork", async () => {
+  const db = createDb();
+  const res = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/api/honors?page=1&limit=1"),
+    makeEnv(db),
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const stargazer = body.catalog.find((entry) => entry.id === "stargazer");
+  assert.ok(stargazer, "stargazer badge must be in catalog");
+  assert.equal(stargazer.category, "community");
+  assert.equal(stargazer.shape, "star");
+  assert.equal(stargazer.wall_mode, "counter");
+  assert.equal(stargazer.theme, "solaris");
+  assert.equal(stargazer.name["zh-CN"], "点星人");
+  assert.equal(stargazer.name.en, "Stargazer");
+  assert.equal(stargazer.image_url, "https://diceframe.com/badge/badges/stargazer.svg");
+
+  const svgRes = await handleHonorsApi(
+    new Request("https://diceframe.com/badge/badges/stargazer.svg"),
+    makeEnv(db),
+  );
+  assert.equal(svgRes.status, 200);
+  const svgText = await svgRes.text();
+  assert.match(svgText, /#1d356e/);
+  assert.match(svgText, /150,76 156\.8,93\.7/);
+});
