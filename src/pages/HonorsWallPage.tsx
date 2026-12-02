@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { HonorsSubmitSection } from "~/components/honors/HonorsSubmitSection";
 import { buildSiteBadgeSvg } from "~/components/honors/badgeArtwork";
@@ -98,7 +98,6 @@ const copy = {
     campaignPrev: "上一个活动",
     campaignNext: "下一个活动",
     starCta: "★ 给项目点 Star 领码",
-    starCtaShort: "★ 点 Star 领码",
     starRepoCta: "★ 前往 GitHub 点 Star →",
     copyCode: "复制兑换码",
     copiedCode: "已复制",
@@ -148,7 +147,6 @@ const copy = {
     campaignPrev: "Previous event",
     campaignNext: "Next event",
     starCta: "★ Star on GitHub for Code",
-    starCtaShort: "★ Star & Unlock",
     starRepoCta: "★ Star on GitHub →",
     copyCode: "Copy Code",
     copiedCode: "Copied",
@@ -326,13 +324,22 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
   const [claimState, setClaimState] = useState(readCampaignClaimState);
   const [campaignIndex, setCampaignIndex] = useState(0);
   const [copiedCode, setCopiedCode] = useState("");
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   async function copyCampaignCode(code: string) {
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
         setCopiedCode((prev) => (prev === code ? "" : prev));
       }, 2200);
     } catch {
@@ -593,6 +600,9 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setClaimState(rememberStarUnlocked(activeCampaign.slug))}
+                      onAuxClick={(e) => {
+                        if (e.button === 1) setClaimState(rememberStarUnlocked(activeCampaign.slug));
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#e3be68] px-4 py-2 text-xs font-semibold text-[#0b1826] shadow-xs transition hover:bg-[#efd085]"
                     >
                       {t.starCta}
@@ -730,41 +740,26 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             >
                               {isCounter ? t.counterLit(countVal) : t.modeListed}
                             </span>
-                            {liveCampaign && (
-                              liveCampaignNeedsStar ? (
-                                <a
-                                  href={GITHUB_REPO_URL}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setClaimState(rememberStarUnlocked(liveCampaign.slug));
-                                  }}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d7b35b] bg-[#fdf6e3] px-2 py-0.5 text-[11px] font-semibold text-[#7a5410] transition hover:bg-[#f8ecc9]"
-                                >
-                                  {t.starCtaShort}
-                                </a>
-                              ) : (
-                                <CampaignClaimPill
-                                  claimed={liveCampaignClaimed}
-                                  href={
-                                    liveCampaignClaimed
-                                      ? undefined
-                                      : redeemCodeUrl(language, liveCampaign.code)
-                                  }
-                                  title={
-                                    liveCampaignClaimed
-                                      ? t.campaignClaimedTitle(liveCampaign.code)
-                                      : t.campaignClaimTitle(liveCampaign.code)
-                                  }
-                                  label={
-                                    liveCampaignClaimed
-                                      ? `✓ ${t.campaignClaimed}`
-                                      : t.campaignClaimFree
-                                  }
-                                  classes={claimClasses}
-                                />
-                              )
+                            {liveCampaign && (badge.id !== STAR_BADGE_ID || liveCampaignClaimed) && (
+                              <CampaignClaimPill
+                                claimed={liveCampaignClaimed}
+                                href={
+                                  liveCampaignClaimed
+                                    ? undefined
+                                    : redeemCodeUrl(language, liveCampaign.code)
+                                }
+                                title={
+                                  liveCampaignClaimed
+                                    ? t.campaignClaimedTitle(liveCampaign.code)
+                                    : t.campaignClaimTitle(liveCampaign.code)
+                                }
+                                label={
+                                  liveCampaignClaimed
+                                    ? `✓ ${t.campaignClaimed}`
+                                    : t.campaignClaimFree
+                                }
+                                classes={claimClasses}
+                              />
                             )}
                           </span>
                         </div>
@@ -779,7 +774,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                             {obtain}
                           </p>
                         )}
-                        {badge.id === STAR_BADGE_ID && (
+                        {badge.id === STAR_BADGE_ID && !liveCampaignClaimed && (
                           <div className="pt-1" onClick={(e) => e.stopPropagation()}>
                             {liveCampaign && liveCampaignStarUnlocked ? (
                               <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#d7b35b]/60 bg-[#fdf8e8] px-2.5 py-1.5 text-[11px]">
@@ -806,11 +801,14 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={() => setClaimState(rememberStarUnlocked(liveCampaign.slug))}
+                                onAuxClick={(e) => {
+                                  if (e.button === 1) setClaimState(rememberStarUnlocked(liveCampaign.slug));
+                                }}
                                 className="inline-flex items-center gap-1 rounded-lg border border-[#d7b35b] bg-[#fdf6e3] px-2.5 py-1 text-[11px] font-semibold text-[#7a5410] transition hover:bg-[#f8ecc9]"
                               >
                                 {t.starCta}
                               </a>
-                            ) : !liveCampaignClaimed ? (
+                            ) : (
                               <a
                                 href={GITHUB_REPO_URL}
                                 target="_blank"
@@ -819,7 +817,7 @@ export function HonorsWallPage({ language }: { language: SiteLanguage }) {
                               >
                                 {t.starRepoCta}
                               </a>
-                            ) : null}
+                            )}
                           </div>
                         )}
                       </div>

@@ -1071,7 +1071,7 @@ test("catalog exposes stargazer counter badge and renders star-crest SVG artwork
   assert.equal(stargazer.theme, "solaris");
   assert.equal(stargazer.name["zh-CN"], "点星人");
   assert.equal(stargazer.name.en, "Stargazer");
-  assert.equal(stargazer.image_url, undefined);
+  assert.equal(stargazer.image_url, "https://diceframe.com/badge/badges/stargazer.svg");
 
   const svgRes = await handleHonorsApi(
     new Request("https://diceframe.com/badge/badges/stargazer.svg"),

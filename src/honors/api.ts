@@ -121,7 +121,6 @@ const CLIENT_LOCAL_ARTWORK = new Set([
   "core_dev",
   "lantern_keeper",
   "bug_hunter",
-  "stargazer",
 ]);
 const HOLDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

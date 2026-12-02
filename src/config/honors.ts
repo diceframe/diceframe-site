@@ -56,7 +56,7 @@ export function resolveCampaignBadgeIds(campaign: PublicCampaign): string[] {
 export function isStarCampaign(campaign: PublicCampaign): boolean {
   return (
     !campaign.claim &&
-    Boolean(campaign.code.trim()) &&
+    Boolean(String(campaign.code ?? "").trim()) &&
     resolveCampaignBadgeIds(campaign).includes(STAR_BADGE_ID)
   );
 }

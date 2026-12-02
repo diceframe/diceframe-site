@@ -333,6 +333,9 @@ function CampaignActions({
           target="_blank"
           rel="noopener noreferrer"
           onClick={onStarUnlock}
+          onAuxClick={(e) => {
+            if (e.button === 1) onStarUnlock();
+          }}
           className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#e3be68] px-3 py-1.5 text-xs font-semibold text-[#0b1826] transition hover:bg-[#efd085]"
         >
           {starLabel}
