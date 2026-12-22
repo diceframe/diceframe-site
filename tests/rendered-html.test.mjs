@@ -543,7 +543,7 @@ test("homepage technical SEO attributes", async () => {
   assert.doesNotMatch(html, /<img[^>]*alt=""/);
   assert.equal((html.match(/<img[^>]*aria-hidden="true"/g) ?? []).length, 4);
   assert.equal((html.match(/<img[^>]*loading="lazy"/g) ?? []).length, 3);
-  assert.match(html, /src="\/diceframe-app\.webp\?v=3"/);
+  assert.match(html, /src="\/diceframe-app\.webp\?v=4"/);
   // External links opened in a new tab declare noopener explicitly.
   assert.doesNotMatch(html, /rel="noreferrer"/);
   assert.match(html, /<section class="hero" id="overview">/);

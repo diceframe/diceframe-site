@@ -90,7 +90,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                 </div>
                 <img
                   className="app-screenshot"
-                  src="/diceframe-app.webp?v=3"
+                  src="/diceframe-app.webp?v=4"
                   alt={content.screenshotAlt}
                   width={1280}
                   height={720}
