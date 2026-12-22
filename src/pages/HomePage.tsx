@@ -90,10 +90,10 @@ export function HomePage({ content }: { content: HomeContent }) {
                 </div>
                 <img
                   className="app-screenshot"
-                  src="/diceframe-app.webp?v=3"
+                  src="/diceframe-app.webp?v=4"
                   alt={content.screenshotAlt}
-                  width={1280}
-                  height={720}
+                  width={1600}
+                  height={1000}
                   decoding="async"
                   // Above-the-fold product shot: hint the browser to load it now.
                   fetchPriority="high"
