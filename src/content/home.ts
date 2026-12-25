@@ -94,9 +94,9 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     language: "zh",
     eyebrow: "DICEFRAME 5.0 · 现已正式发布",
     heroTitleLines: [
-      [{ text: "和朋友一起，" }],
-      [{ text: "在 DiceFrame，" }],
-      [{ text: "把故事" }, { text: "跑下去", accent: true }, { text: "。" }],
+      [{ text: "和朋友一起" }],
+      [{ text: "在 DiceFrame" }],
+      [{ text: "把故事" }, { text: "跑下去", accent: true }],
     ],
     heroLead:
       "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，5.0 正式版带来全新 V3 界面、D&D 2024 战术棋盘与战争迷雾、创作工坊与 PDF 模组导入器，支持 DND、COC 与自定义规则。",

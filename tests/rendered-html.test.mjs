@@ -101,8 +101,8 @@ test("prerenders the Chinese homepage as static HTML", async () => {
     /<title>DiceFrame — 开源自托管 AI 跑团（TRPG）平台<\/title>/i,
   );
   assert.match(html, /<html lang="zh-CN">/);
-  assert.match(html, /<span>和朋友一起，<\/span>/);
-  assert.match(html, /<span>在 DiceFrame，<\/span>/);
+  assert.match(html, /<span>和朋友一起<\/span>/);
+  assert.match(html, /<span>在 DiceFrame<\/span>/);
   assert.match(html, /把故事/);
   assert.match(html, /<em>跑下去<\/em>/);
   assert.match(html, /一套 AI TRPG 引擎/);
