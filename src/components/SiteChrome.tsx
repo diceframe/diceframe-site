@@ -128,6 +128,7 @@ export function SiteHeader({
             <i />
           </summary>
           <nav aria-label={copy.navLabel}>
+            <a href={`${homeHref}#v5-highlights`}>{copy.v5}</a>
             <a href={`${homeHref}#features`}>{copy.features}</a>
             <a href={`${homeHref}#start`}>{copy.start}</a>
             <a href={docsHref}>{copy.docs}</a>

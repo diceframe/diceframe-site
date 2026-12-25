@@ -1533,6 +1533,13 @@ body {
 }
 
 /* --- Responsive --- */
+@media (max-width: 1120px) {
+  .desktop-nav {
+    gap: 18px;
+    margin-right: 18px;
+  }
+}
+
 @media (max-width: 1080px) {
   .cine-hero-layout,
   .split-heading,

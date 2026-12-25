@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, Play } from "lucide-react";
 import {
   breadcrumbJsonLd,
   faqJsonLd,
@@ -19,6 +18,7 @@ import { InlineText } from "~/components/InlineText";
 import { LanguageSuggestion } from "~/components/LanguageSuggestion";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { CopyDockerCommand } from "~/components/home/CopyDockerCommand";
+import { ArrowRight, ArrowUpRight, Check, Play } from "~/components/home/Icons";
 import { InteractiveDiceSeal } from "~/components/home/InteractiveDiceCard";
 import { TrailerModal } from "~/components/home/TrailerModal";
 import { WorldGallery } from "~/components/home/WorldGallery";

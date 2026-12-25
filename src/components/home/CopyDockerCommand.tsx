@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Check, Copy, Terminal } from "lucide-react";
 import type { SiteLanguage } from "~/config/site";
+import { Check, Copy, Terminal } from "./Icons";
 
 export function CopyDockerCommand({
   label,
