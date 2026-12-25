@@ -92,32 +92,32 @@ export interface HomeContent {
 export const homeContent: Record<SiteLanguage, HomeContent> = {
   zh: {
     language: "zh",
-    eyebrow: "OPEN-SOURCE · SELF-HOSTED · AI TRPG",
+    eyebrow: "DICEFRAME 5.0 · 现已正式发布",
     heroTitleLines: [
       [{ text: "和朋友一起，" }],
       [{ text: "在 DiceFrame，" }],
       [{ text: "把故事" }, { text: "跑下去", accent: true }, { text: "。" }],
     ],
     heroLead:
-      "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，支持 DND、COC 与自定义规则。它把 AI GM、多人 WebUI、角色卡、世界书、骰子、状态追踪和群聊连接成一场可以持续推进的线上跑团。",
-    primaryCta: "下载 DiceFrame",
+      "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，5.0 正式版带来全新 V3 旗舰界面、D&D 2024 战术棋盘与战争迷雾、创作工坊与 PDF 模组导入器，支持 DND、COC 与自定义规则。",
+    primaryCta: "下载 DiceFrame 5.0",
     secondaryCta: "5 分钟开始第一局",
     secondaryCtaDocId: "guide",
     trustLabel: "项目特性",
-    trust: "AGPL-3.0 开源",
-    stageFrameTitle: "DiceFrame · 冒险桌面",
+    trust: "v5.0.6 正式版 · AGPL-3.0 开源 · 五语支持 · 数据本地留存",
+    stageFrameTitle: "DiceFrame 5.0 · 旗舰跑团桌面",
     screenshotAlt: "DiceFrame 多人跑团 WebUI，包含叙事、角色状态与行动区",
     stageCardLeft: {
-      label: "CHECK",
-      strong: "D20",
-      small: "骰点已写入行动",
+      label: "D&D 2024 CHECK",
+      strong: "NAT 20",
+      small: "自动检定 · 战棋迷雾 · 181 怪物",
     },
     stageCardRight: {
-      label: "MEMORY",
+      label: "WORLD MEMORY",
       strong: "世界仍在生长",
-      small: "世界书 · 摘要 · 语义召回",
+      small: "世界书 · 完整人物志 · 语义召回",
     },
-    ruleStrip: ["SELF-HOSTED", "DND · COC · CUSTOM RULES", "BOT"],
+    ruleStrip: ["V3 全新界面 · 六套皮肤", "D&D 2024 · COC · CUSTOM RULES", "创作工坊 · PDF 导模 · BOT"],
     features: {
       kicker: "BUILT FOR THE WHOLE TABLE",
       heading: "一套 AI TRPG 引擎，撑起整张跑团桌。",
@@ -158,13 +158,13 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     facts: {
       label: "DiceFrame 数据一览",
       items: [
-        { value: "3 套", label: "内置规则模板", detail: "DND 5e · COC · 自由规则" },
-        { value: "4 种", label: "部署方式", detail: "Windows · Docker · NAS · 源码" },
-        { value: "44 个", label: "正式发布版本", detail: "最新 v3.0.5（2026-11-04）" },
-        { value: "13 位", label: "开源贡献者", detail: "AGPL-3.0 · GitHub 协作开发" },
+        { value: "v5.0.6", label: "5.0 正式版本", detail: "全新 V3 界面 · 界面免重启热更新" },
+        { value: "181 种", label: "核心 SRD 怪物", detail: "含怪物施法与 190+ 魔法物品" },
+        { value: "6 套", label: "跨题材皮肤", detail: "日夜双模式 · 中英日德俄五语" },
+        { value: "4 种", label: "自托管部署方式", detail: "Windows 安装/便携 · Docker · 源码" },
       ],
       source:
-        "以上版本与贡献者数据根据 DiceFrame 官方 GitHub 仓库统计，截至 2026-11-05。来源：[github.com/diceframe/diceframe](https://github.com/diceframe/diceframe)。",
+        "以上版本与能力数据根据 DiceFrame 官方 GitHub 仓库统计（截至 5.0 正式版 v5.0.6）。来源：[github.com/diceframe/diceframe](https://github.com/diceframe/diceframe)。",
     },
     licenseQuote: {
       quote:
@@ -273,33 +273,33 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
   },
   en: {
     language: "en",
-    eyebrow: "OPEN-SOURCE · SELF-HOSTED · AI TRPG",
+    eyebrow: "DICEFRAME 5.0 · NOW AVAILABLE",
     heroTitleLines: [
       [{ text: "Gather your party." }],
       [{ text: "Set the scene." }],
       [{ text: "Let the story " }, { text: "unfold", accent: true }, { text: "." }],
     ],
     heroLead:
-      "DiceFrame is an open-source, self-hosted AI TRPG platform for DND, COC, and custom rules. It brings an AI GM, multiplayer WebUI, character sheets, lorebooks, dice, state tracking, and group chat into one persistent online campaign.",
-    primaryCta: "Download DiceFrame",
+      "DiceFrame is an open-source, self-hosted AI TRPG platform. Release 5.0 brings a rebuilt V3 interface, a D&D 2024 tactical battle board with fog of war, Creator Studio, and a PDF module importer for DND, COC, and custom rules.",
+    primaryCta: "Download DiceFrame 5.0",
     secondaryCta: "Set up DiceFrame",
     secondaryCtaDocId: "guide",
     trustLabel: "Project highlights",
-    trust: "AGPL-3.0 open source",
-    stageFrameTitle: "DiceFrame · Adventure table",
+    trust: "v5.0.6 Stable · AGPL-3.0 Open Source · 5 Languages · Local-First",
+    stageFrameTitle: "DiceFrame 5.0 · Adventure Table",
     screenshotAlt:
       "DiceFrame multiplayer TRPG WebUI with narration, character status, and actions",
     stageCardLeft: {
-      label: "CHECK",
-      strong: "D20",
-      small: "Roll added to the action",
+      label: "D&D 2024 CHECK",
+      strong: "NAT 20",
+      small: "Auto rolls · Fog of war · 181 monsters",
     },
     stageCardRight: {
-      label: "MEMORY",
+      label: "WORLD MEMORY",
       strong: "The world keeps growing",
-      small: "Lorebook · Summary · Semantic recall",
+      small: "Lorebook · Full Dossier · Semantic recall",
     },
-    ruleStrip: ["SELF-HOSTED", "DND · COC · CUSTOM RULES", "BOT"],
+    ruleStrip: ["REBUILT V3 UI · 6 SKINS", "D&D 2024 · COC · CUSTOM RULES", "CREATOR STUDIO · PDF IMPORT · BOT"],
     features: {
       kicker: "BUILT FOR THE WHOLE TABLE",
       heading: "One AI TRPG engine for the entire table.",
@@ -340,13 +340,13 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     facts: {
       label: "DiceFrame at a glance",
       items: [
-        { value: "3", label: "built-in rule templates", detail: "DND 5e · COC · Freeform" },
-        { value: "4", label: "ways to deploy", detail: "Windows · Docker · NAS · Source" },
-        { value: "44", label: "stable releases", detail: "Latest v3.0.5 (2026-11-04)" },
-        { value: "13", label: "open-source contributors", detail: "AGPL-3.0 · built on GitHub" },
+        { value: "v5.0.6", label: "5.0 stable release", detail: "Rebuilt V3 UI · hot-swap UI bundles" },
+        { value: "181", label: "core SRD monsters", detail: "Monster spellcasting & 190+ magic items" },
+        { value: "6", label: "multi-genre skins", detail: "Light/Dark · 5 UI languages" },
+        { value: "4", label: "self-hosted options", detail: "Windows Setup/Portable · Docker · Source" },
       ],
       source:
-        "Release and contributor counts are based on DiceFrame's official GitHub repository statistics as of 2026-11-05. Source: [github.com/diceframe/diceframe](https://github.com/diceframe/diceframe).",
+        "Release and capability counts are based on DiceFrame's official GitHub repository (stable release v5.0.6). Source: [github.com/diceframe/diceframe](https://github.com/diceframe/diceframe).",
     },
     licenseQuote: {
       quote:

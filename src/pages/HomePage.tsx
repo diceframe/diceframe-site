@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ArrowRight, ArrowUpRight, Check, Play } from "lucide-react";
 import {
   breadcrumbJsonLd,
   faqJsonLd,
@@ -7,8 +9,8 @@ import {
   websiteJsonLd,
 } from "~/config/seo";
 import {
-  GITHUB_RELEASES_URL,
   GITHUB_CONTENT_REPO_URL,
+  GITHUB_RELEASES_URL,
   docsPath,
   homePath,
 } from "~/config/site";
@@ -16,10 +18,41 @@ import type { HomeContent } from "~/content/home";
 import { InlineText } from "~/components/InlineText";
 import { LanguageSuggestion } from "~/components/LanguageSuggestion";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
+import { CopyDockerCommand } from "~/components/home/CopyDockerCommand";
+import { InteractiveDiceSeal } from "~/components/home/InteractiveDiceCard";
+import { TrailerModal } from "~/components/home/TrailerModal";
+import { WorldGallery } from "~/components/home/WorldGallery";
+
+const HERO_SCENES = [
+  { id: "harbor", bg: "/scenes/star-harbor.webp", zh: "星海港湾", en: "Star Harbor" },
+  { id: "dragon", bg: "/scenes/fantasy.webp", zh: "巨龙尖塔", en: "Dragon Spire" },
+  { id: "cyber", bg: "/scenes/cyberpunk.webp", zh: "霓虹夜城", en: "Neon Alley" },
+  { id: "wuxia", bg: "/scenes/wuxia.webp", zh: "云巅楼阁", en: "Cloud Pavilion" },
+] as const;
+
+const V5_UPGRADES = {
+  zh: [
+    { num: "01", title: "全新 V3 旗舰界面", desc: "日夜双主题、六套跨题材皮肤、五语原生与界面免重启热更新。" },
+    { num: "02", title: "D&D 2024 战术棋盘", desc: "战争迷雾、光照视线、墙体遮挡、法术范围预览与 181 种核心怪物。" },
+    { num: "03", title: "创作工坊 & 车卡工作台", desc: "可视化场景画布、AI 共创先审后改、链式升级与七项通用人设。" },
+    { num: "04", title: "PDF 模组一键导入", desc: "df-import 自动拆解剧本、校验烟测并生成零剧透可玩内容包。" },
+  ],
+  en: [
+    { num: "01", title: "Rebuilt V3 Interface", desc: "Light & dark modes, 6 genre skins, 5 languages, and hot-swap UI updates." },
+    { num: "02", title: "D&D 2024 Tactical Board", desc: "Fog of war, lighting, wall occlusion, spell previews, and 181 SRD monsters." },
+    { num: "03", title: "Creator Studio & Workbench", desc: "Visual scene flow canvas, plan-first AI co-creator, and chained leveling." },
+    { num: "04", title: "One-Click PDF Import", desc: "df-import extracts, smoke-tests, and packs PDF adventures with zero spoilers." },
+  ],
+} as const;
 
 export function HomePage({ content }: { content: HomeContent }) {
   const { language } = content;
   const en = language === "en";
+  const [heroSceneIdx, setHeroSceneIdx] = useState(0);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+
+  const activeScene = HERO_SCENES[heroSceneIdx];
+  const upgrades = V5_UPGRADES[language];
 
   return (
     // Header and footer sit outside <main> so readers and extractors see the
@@ -28,12 +61,17 @@ export function HomePage({ content }: { content: HomeContent }) {
       <LanguageSuggestion currentLanguage={language} />
       <SiteHeader language={language} />
       <main>
-
+        {/* 1. Full-Bleed 100vh Cinema Hero (Alchemy RPG / AAA Game Aesthetic) */}
         <section className="hero" id="overview">
-          <div className="hero-orbit hero-orbit-one" aria-hidden="true" />
-          <div className="hero-orbit hero-orbit-two" aria-hidden="true" />
-          <div className="page-shell hero-grid">
-            <div className="hero-copy">
+          <div
+            className="cine-hero-art"
+            style={{ backgroundImage: `url('${activeScene.bg}')` }}
+            aria-hidden="true"
+          />
+          <div className="cine-hero-vignette" aria-hidden="true" />
+
+          <div className="page-shell cine-hero-layout">
+            <div className="hero-copy cine-hero-copy">
               <div className="eyebrow">
                 <span />
                 {content.eyebrow}
@@ -52,30 +90,109 @@ export function HomePage({ content }: { content: HomeContent }) {
                 ))}
               </h1>
               <p className="hero-lead">{content.heroLead}</p>
+
               <div className="hero-actions">
                 <a className="button button-primary" href="#download">
                   {content.primaryCta}
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight size={16} aria-hidden="true" />
                 </a>
+                <button
+                  type="button"
+                  className="button button-trailer"
+                  onClick={() => setTrailerOpen(true)}
+                >
+                  <Play size={15} fill="currentColor" aria-hidden="true" />
+                  {en ? "Watch 5.0 Trailer" : "观看 5.0 宣传片"}
+                </button>
                 <a
-                  className="button button-quiet"
+                  className="cine-inline-link"
                   href={docsPath(language, content.secondaryCtaDocId)}
                 >
                   {content.secondaryCta}
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight size={14} aria-hidden="true" />
                 </a>
               </div>
+
               <div className="hero-trust" aria-label={content.trustLabel}>
                 <span>{content.trust}</span>
               </div>
             </div>
 
+            {/* Bottom-Right Cinema Trailer Preview Card + Scene Switcher Dots */}
+            <div className="cine-hero-aside">
+              <button
+                type="button"
+                className="cine-trailer-card"
+                onClick={() => setTrailerOpen(true)}
+                aria-label={
+                  en
+                    ? "Play DiceFrame 5.0 official launch trailer"
+                    : "播放 DiceFrame 5.0 官方发布宣传片"
+                }
+              >
+                <span
+                  className="cine-trailer-poster"
+                  style={{ backgroundImage: `url('${activeScene.bg}')` }}
+                  aria-hidden="true"
+                />
+                <span className="cine-trailer-play" aria-hidden="true">
+                  <Play size={20} fill="currentColor" />
+                </span>
+                <span className="cine-trailer-meta">
+                  <em>OFFICIAL TRAILER · 01:22</em>
+                  <strong>
+                    {en ? "DiceFrame 5.0 Launch Film" : "DiceFrame 5.0 官方宣传大片"}
+                  </strong>
+                </span>
+              </button>
+
+              <div
+                className="cine-scene-dots"
+                role="group"
+                aria-label={en ? "Switch hero backdrop artwork" : "切换首屏原画场景"}
+              >
+                {HERO_SCENES.map((scene, idx) => (
+                  <button
+                    key={scene.id}
+                    type="button"
+                    className={idx === heroSceneIdx ? "cine-dot is-active" : "cine-dot"}
+                    onClick={() => setHeroSceneIdx(idx)}
+                    aria-pressed={idx === heroSceneIdx}
+                    title={en ? scene.en : scene.zh}
+                  >
+                    <span>{en ? scene.en : scene.zh}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Atmospheric 5.0 Product Showcase Stage */}
+        <section className="section cine-product-section" id="v5-highlights">
+          <div className="cine-product-bg" aria-hidden="true" />
+          <div className="page-shell cine-product-inner">
+            <div className="cine-center-head">
+              <p className="section-kicker">
+                {en ? "DICEFRAME 5.0 · THE NEW TABLE" : "DICEFRAME 5.0 · 全新沉浸桌面"}
+              </p>
+              <h2>
+                {en
+                  ? "An interface built to disappear into the story."
+                  : "让工具隐于幕后，让故事成为主角。"}
+              </h2>
+              <p>
+                {en
+                  ? "Every screen in 5.0—Play, Character Dossier, Tactical Board, and Creator Studio—is unified around calm lighting, translucent depth, and zero clutter."
+                  : "全新重塑的 5.0 界面将叙事对话、完整人物志、战术棋盘与创作工坊融为一体，推开浏览器即可入戏。"}
+              </p>
+            </div>
+
             <div
-              className="hero-stage"
+              className="hero-stage cine-app-stage"
               aria-label={en ? "Preview of the DiceFrame WebUI" : "DiceFrame WebUI 产品预览"}
             >
-              <div className="stage-glow" />
-              <div className="app-frame">
+              <div className="cine-app-frame">
                 <div className="app-frame-top">
                   <div className="window-dots" aria-hidden="true">
                     <i />
@@ -85,7 +202,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                   <span>{content.stageFrameTitle}</span>
                   <span className="system-live">
                     <i />
-                    ONLINE
+                    v5.0.6 LIVE
                   </span>
                 </div>
                 <img
@@ -95,31 +212,27 @@ export function HomePage({ content }: { content: HomeContent }) {
                   width={1600}
                   height={1000}
                   decoding="async"
-                  // Above-the-fold product shot: hint the browser to load it now.
                   fetchPriority="high"
                 />
               </div>
-              <div className="stage-card stage-card-left">
-                <span className="stage-label">{content.stageCardLeft.label}</span>
-                <strong>{content.stageCardLeft.strong}</strong>
-                <small>{content.stageCardLeft.small}</small>
-              </div>
-              <div className="stage-card stage-card-right">
-                <span className="stage-label">{content.stageCardRight.label}</span>
-                <strong>{content.stageCardRight.strong}</strong>
-                <small>{content.stageCardRight.small}</small>
-              </div>
             </div>
-          </div>
-          <div className="hero-rule page-shell">
-            <span>{content.ruleStrip[0]}</span>
-            <i />
-            <span>{content.ruleStrip[1]}</span>
-            <i />
-            <span>{content.ruleStrip[2]}</span>
+
+            <div className="cine-upgrade-strip">
+              {upgrades.map((u) => (
+                <div className="cine-upgrade-item" key={u.num}>
+                  <span>{u.num}</span>
+                  <h3>{u.title}</h3>
+                  <p>{u.desc}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
+        {/* 3. Full-Bleed Interactive Multi-Genre World Stage */}
+        <WorldGallery language={language} />
+
+        {/* 4. Core Architecture + Facts + AGPL */}
         <section className="section section-features" id="features">
           <div className="page-shell">
             <div className="section-heading split-heading">
@@ -129,14 +242,11 @@ export function HomePage({ content }: { content: HomeContent }) {
               </div>
               <p>{content.features.lead}</p>
             </div>
-            <div className="feature-grid">
+
+            <div className="feature-grid cine-feature-grid">
               {content.featureCards.map((feature) => (
                 <article className="feature-card" key={feature.index}>
                   <span className="feature-index">{feature.index}</span>
-                  <div className="feature-mark" aria-hidden="true">
-                    <i />
-                    <i />
-                  </div>
                   <h3>{feature.title}</h3>
                   <p>
                     <InlineText text={feature.copy} />
@@ -144,6 +254,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                 </article>
               ))}
             </div>
+
             <div className="fact-strip">
               <dl aria-label={content.facts.label}>
                 {content.facts.items.map((fact) => (
@@ -160,6 +271,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                 <InlineText text={content.facts.source} />
               </p>
             </div>
+
             <figure className="license-quote">
               <blockquote cite={content.licenseQuote.href} lang="en">
                 <p>“{content.licenseQuote.quote}”</p>
@@ -183,6 +295,7 @@ export function HomePage({ content }: { content: HomeContent }) {
           </div>
         </section>
 
+        {/* 5. Narrative & State Reliability */}
         <section className="section narrative-section" id="gameplay">
           <div className="page-shell narrative-grid">
             <div className="narrative-visual">
@@ -199,10 +312,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                   <strong>{content.narrative.story.stateValues[1]}</strong>
                 </div>
               </div>
-              <div className="dice-seal" aria-hidden="true">
-                <span>20</span>
-                <small>CRITICAL</small>
-              </div>
+              <InteractiveDiceSeal language={language} />
             </div>
             <div className="narrative-copy">
               <p className="section-kicker">{content.narrative.kicker}</p>
@@ -214,45 +324,47 @@ export function HomePage({ content }: { content: HomeContent }) {
               <p>{content.narrative.body}</p>
               <ul className="check-list">
                 {content.narrative.checklist.map((item) => (
-                  <li key={item}>{item}</li>
+                  <li key={item}>
+                    <Check size={15} aria-hidden="true" className="cine-check-icon" />
+                    <span>{item}</span>
+                  </li>
                 ))}
               </ul>
               <a className="text-link" href={docsPath(language, content.narrative.linkDocId)}>
-                {content.narrative.linkLabel} <span aria-hidden="true">→</span>
+                {content.narrative.linkLabel} <ArrowRight size={14} aria-hidden="true" />
               </a>
             </div>
           </div>
         </section>
 
+        {/* 6. Four Steps + One-Line Docker */}
         <section className="section steps-section" id="start">
           <div className="page-shell">
-            <div className="section-heading centered-heading">
-              <p className="section-kicker">{content.steps.kicker}</p>
-              <h2>{content.steps.heading}</h2>
+            <div className="section-heading split-heading">
+              <div>
+                <p className="section-kicker">{content.steps.kicker}</p>
+                <h2>{content.steps.heading}</h2>
+              </div>
               <p>{content.steps.lead}</p>
             </div>
             <div className="steps-grid">
               {content.steps.items.map((step, index) => (
                 <article className="step-card" key={step.title}>
                   <span className="step-number">0{index + 1}</span>
-                  <div className="step-line" aria-hidden="true">
-                    <i />
-                  </div>
                   <h3>{step.title}</h3>
                   <p>{step.copy}</p>
                 </article>
               ))}
             </div>
-            <div className="quick-command">
-              <div>
-                <span>{content.steps.dockerLabel}</span>
-                <code>{content.steps.dockerCommand}</code>
-              </div>
-              <span className="command-mark" aria-hidden="true">⌘</span>
-            </div>
+            <CopyDockerCommand
+              label={content.steps.dockerLabel}
+              command={content.steps.dockerCommand}
+              language={language}
+            />
           </div>
         </section>
 
+        {/* 7. Live Documentation */}
         <section className="section docs-section" id="docs">
           <div className="page-shell docs-callout">
             <div>
@@ -260,12 +372,9 @@ export function HomePage({ content }: { content: HomeContent }) {
               <h2>{content.docs.heading}</h2>
               <p>{content.docs.body}</p>
               <div className="docs-actions">
-                <a
-                  className="button button-primary"
-                  href={docsPath(language, "guide")}
-                >
+                <a className="button button-primary" href={docsPath(language, "guide")}>
                   {content.docs.primaryLabel}
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight size={15} aria-hidden="true" />
                 </a>
                 <a
                   className="text-link"
@@ -273,7 +382,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  {content.docs.githubLabel} <span aria-hidden="true">↗</span>
+                  {content.docs.githubLabel} <ArrowUpRight size={14} aria-hidden="true" />
                 </a>
               </div>
             </div>
@@ -283,8 +392,8 @@ export function HomePage({ content }: { content: HomeContent }) {
                   src="/diceframe-logo.svg"
                   alt="DiceFrame"
                   aria-hidden="true"
-                  width={52}
-                  height={52}
+                  width={44}
+                  height={44}
                   loading="lazy"
                   decoding="async"
                 />
@@ -313,18 +422,18 @@ export function HomePage({ content }: { content: HomeContent }) {
           </div>
         </section>
 
+        {/* 8. Answer-First Editorial FAQ */}
         <section className="section faq-section" id="faq">
           <div className="page-shell">
-            <div className="section-heading centered-heading">
-              <p className="section-kicker">{content.faq.kicker}</p>
-              <h2>{content.faq.heading}</h2>
+            <div className="section-heading split-heading">
+              <div>
+                <p className="section-kicker">{content.faq.kicker}</p>
+                <h2>{content.faq.heading}</h2>
+              </div>
               <p>{content.faq.lead}</p>
             </div>
             <div className="faq-list">
               {content.faq.items.map((item) => (
-                // Answer-first: each question heading is immediately followed by
-                // its visible answer (no collapsed <details>), so readers and
-                // AI extractors get the direct answer right under the question.
                 <article className="faq-item" key={item.question}>
                   <h3>{item.question}</h3>
                   <p>
@@ -345,15 +454,18 @@ export function HomePage({ content }: { content: HomeContent }) {
           </div>
         </section>
 
-        <section className="final-cta" id="download">
+        {/* 9. Full-Bleed Cinema Finale CTA (Mist Gate Key Art) */}
+        <section className="final-cta cine-final-cta" id="download">
+          <div className="cine-final-bg" aria-hidden="true" />
+          <div className="cine-final-scrim" aria-hidden="true" />
           <div className="page-shell final-cta-inner">
             <img
               className="cta-logo"
               src="/diceframe-logo.svg"
               alt="DiceFrame"
               aria-hidden="true"
-              width={116}
-              height={116}
+              width={84}
+              height={84}
               loading="lazy"
               decoding="async"
             />
@@ -368,21 +480,23 @@ export function HomePage({ content }: { content: HomeContent }) {
                 rel="noopener noreferrer"
               >
                 {content.finalCta.downloadLabel}
-                <span aria-hidden="true">↗</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
               </a>
-              <a
-                className="button button-quiet"
-                href={docsPath(language, "docker")}
-              >
+              <a className="button button-trailer" href={docsPath(language, "docker")}>
                 {content.finalCta.dockerLabel}
-                <span aria-hidden="true">→</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
           </div>
         </section>
-
       </main>
       <SiteFooter language={language} />
+
+      <TrailerModal
+        open={trailerOpen}
+        language={language}
+        onClose={() => setTrailerOpen(false)}
+      />
     </>
   );
 }
