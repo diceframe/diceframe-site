@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { rootSeo } from "~/config/seo";
 import appCss from "~/styles/globals.css?url";
+import v5HomeCss from "~/styles/v5-home.css?url";
 
 export const Route = createRootRoute({
   head: () => {
@@ -16,6 +17,7 @@ export const Route = createRootRoute({
       links: [
         ...base.links,
         { rel: "stylesheet", href: appCss },
+        { rel: "stylesheet", href: v5HomeCss },
         { rel: "sitemap", type: "application/xml", href: "/sitemap.xml" },
       ],
       scripts: base.scripts,

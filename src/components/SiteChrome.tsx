@@ -13,10 +13,11 @@ const chromeCopy = {
   zh: {
     homeLabel: "DiceFrame 首页",
     navLabel: "主导航",
+    v5: "5.0 新特性",
     features: "能力",
     start: "快速开始",
     docs: "技术帮助",
-    download: "获取 DiceFrame",
+    download: "获取 5.0",
     menu: "打开导航菜单",
     product: "产品",
     community: "社区",
@@ -29,15 +30,16 @@ const chromeCopy = {
     terms: "服务条款",
     updated: "最后更新",
     footer:
-      "开源自托管的 AI 跑团（TRPG）平台，让规则、角色与想象持续生长。",
+      "开源自托管的 AI 跑团（TRPG）平台，5.0 全面重塑界面、战术棋盘与创作工坊，让规则、角色与想象持续生长。",
   },
   en: {
     homeLabel: "DiceFrame home",
     navLabel: "Main navigation",
+    v5: "What's New 5.0",
     features: "Features",
     start: "Get started",
     docs: "Documentation",
-    download: "Get DiceFrame",
+    download: "Get 5.0",
     menu: "Open navigation menu",
     product: "Product",
     community: "Community",
@@ -50,7 +52,7 @@ const chromeCopy = {
     terms: "Terms",
     updated: "Last updated",
     footer:
-      "An open-source, self-hosted AI TRPG platform where rules, characters, and imagination keep growing.",
+      "An open-source, self-hosted AI TRPG platform rebuilt for 5.0 with V3 UI, tactical fog-of-war maps, and Creator Studio.",
   },
 } as const;
 
@@ -83,12 +85,15 @@ export function SiteHeader({
             decoding="async"
           />
           <span>
-            <strong>DiceFrame</strong>
+            <strong>
+              DiceFrame <em className="brand-v5-pill">5.0</em>
+            </strong>
             <small>OPEN-SOURCE AI TRPG</small>
           </span>
         </a>
 
         <nav className="desktop-nav" aria-label={copy.navLabel}>
+          <a href={`${homeHref}#v5-highlights`}>{copy.v5}</a>
           <a href={`${homeHref}#features`}>{copy.features}</a>
           <a href={`${homeHref}#start`}>{copy.start}</a>
           <a href={docsHref}>{copy.docs}</a>
@@ -123,6 +128,7 @@ export function SiteHeader({
             <i />
           </summary>
           <nav aria-label={copy.navLabel}>
+            <a href={`${homeHref}#v5-highlights`}>{copy.v5}</a>
             <a href={`${homeHref}#features`}>{copy.features}</a>
             <a href={`${homeHref}#start`}>{copy.start}</a>
             <a href={docsHref}>{copy.docs}</a>
