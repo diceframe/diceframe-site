@@ -32,7 +32,7 @@ const HERO_SCENES = [
 
 const V5_UPGRADES = {
   zh: [
-    { num: "01", title: "全新 V3 旗舰界面", desc: "日夜双主题、六套跨题材皮肤、五语原生与界面免重启热更新。" },
+    { num: "01", title: "全新 V3 界面", desc: "日夜双主题、六套跨题材皮肤、五语原生与界面免重启热更新。" },
     { num: "02", title: "D&D 2024 战术棋盘", desc: "战争迷雾、光照视线、墙体遮挡、法术范围预览与 181 种核心怪物。" },
     { num: "03", title: "创作工坊 & 车卡工作台", desc: "可视化场景画布、AI 共创先审后改、链式升级与七项通用人设。" },
     { num: "04", title: "PDF 模组一键导入", desc: "df-import 自动拆解剧本、校验烟测并生成零剧透可玩内容包。" },
@@ -126,8 +126,8 @@ export function HomePage({ content }: { content: HomeContent }) {
                 onClick={() => setTrailerOpen(true)}
                 aria-label={
                   en
-                    ? "Play DiceFrame 5.0 official launch trailer"
-                    : "播放 DiceFrame 5.0 官方发布宣传片"
+                    ? "Play DiceFrame 5.0 launch video"
+                    : "播放 DiceFrame 5.0 宣传视频"
                 }
               >
                 <span
@@ -139,9 +139,9 @@ export function HomePage({ content }: { content: HomeContent }) {
                   <Play size={20} fill="currentColor" />
                 </span>
                 <span className="cine-trailer-meta">
-                  <em>OFFICIAL TRAILER · 01:22</em>
+                  <em>5.0 PREVIEW · 01:22</em>
                   <strong>
-                    {en ? "DiceFrame 5.0 Launch Film" : "DiceFrame 5.0 官方宣传大片"}
+                    {en ? "DiceFrame 5.0 Launch Video" : "DiceFrame 5.0 宣传视频"}
                   </strong>
                 </span>
               </button>
@@ -174,7 +174,7 @@ export function HomePage({ content }: { content: HomeContent }) {
           <div className="page-shell cine-product-inner">
             <div className="cine-center-head">
               <p className="section-kicker">
-                {en ? "DICEFRAME 5.0 · THE NEW TABLE" : "DICEFRAME 5.0 · 全新沉浸桌面"}
+                {en ? "DICEFRAME 5.0 · THE NEW TABLE" : "DICEFRAME 5.0 · 全新界面"}
               </p>
               <h2>
                 {en
