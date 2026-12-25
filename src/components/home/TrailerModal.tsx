@@ -48,8 +48,8 @@ export function TrailerModal({
         <div className="cine-modal-bar">
           <span>
             {en
-              ? "DICEFRAME 5.0 · OFFICIAL LAUNCH TRAILER"
-              : "DICEFRAME 5.0 · 官方发布宣传片"}
+              ? "DICEFRAME 5.0 · LAUNCH VIDEO"
+              : "DICEFRAME 5.0 · 宣传视频"}
           </span>
           <button
             ref={closeBtnRef}

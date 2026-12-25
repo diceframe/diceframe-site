@@ -99,13 +99,13 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
       [{ text: "把故事" }, { text: "跑下去", accent: true }, { text: "。" }],
     ],
     heroLead:
-      "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，5.0 正式版带来全新 V3 旗舰界面、D&D 2024 战术棋盘与战争迷雾、创作工坊与 PDF 模组导入器，支持 DND、COC 与自定义规则。",
+      "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，5.0 正式版带来全新 V3 界面、D&D 2024 战术棋盘与战争迷雾、创作工坊与 PDF 模组导入器，支持 DND、COC 与自定义规则。",
     primaryCta: "下载 DiceFrame 5.0",
     secondaryCta: "5 分钟开始第一局",
     secondaryCtaDocId: "guide",
     trustLabel: "项目特性",
     trust: "v5.0.6 正式版 · AGPL-3.0 开源 · 五语支持 · 数据本地留存",
-    stageFrameTitle: "DiceFrame 5.0 · 旗舰跑团桌面",
+    stageFrameTitle: "DiceFrame 5.0 · 冒险桌面",
     screenshotAlt: "DiceFrame 多人跑团 WebUI，包含叙事、角色状态与行动区",
     stageCardLeft: {
       label: "D&D 2024 CHECK",

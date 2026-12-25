@@ -17,7 +17,7 @@ const WORLDS: readonly WorldStageItem[] = [
     index: "01",
     bg: "/scenes/fantasy.webp",
     system: "D&D 2024 · HIGH FANTASY",
-    title: { zh: "剑与魔法的史诗战役", en: "High Fantasy Campaigns" },
+    title: { zh: "剑与魔法奇幻战役", en: "High Fantasy Campaigns" },
     tagline: {
       zh: "完整实装战争迷雾、光照视线、墙体遮挡与法术范围预览。181 种核心 SRD 怪物与百余件魔法物品自动结算。",
       en: "Tactical grid combat with Fog of War, dynamic lighting, wall occlusion, spell previews, 181 SRD monsters, and automated magic items.",
@@ -92,7 +92,7 @@ export function WorldGallery({ language }: { language: SiteLanguage }) {
       <div className="page-shell cine-worlds-inner">
         <div className="cine-worlds-top">
           <p className="section-kicker">
-            {en ? "INFINITE GENRES · ONE ENGINE" : "万千题材 · 一座剧场"}
+            {en ? "MULTIPLE GENRES · ONE ENGINE" : "多种题材 · 同一引擎"}
           </p>
           <h2>
             {en
