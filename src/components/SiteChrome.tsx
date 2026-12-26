@@ -13,7 +13,7 @@ const chromeCopy = {
   zh: {
     homeLabel: "DiceFrame 首页",
     navLabel: "主导航",
-    v5: "5.0 新特性",
+    v5: "新特性",
     features: "能力",
     start: "快速开始",
     docs: "技术帮助",
@@ -35,7 +35,7 @@ const chromeCopy = {
   en: {
     homeLabel: "DiceFrame home",
     navLabel: "Main navigation",
-    v5: "What's New 5.0",
+    v5: "What's New",
     features: "Features",
     start: "Get started",
     docs: "Documentation",
@@ -85,9 +85,7 @@ export function SiteHeader({
             decoding="async"
           />
           <span>
-            <strong>
-              DiceFrame <em className="brand-v5-pill">5.0</em>
-            </strong>
+            <strong>DiceFrame</strong>
             <small>OPEN-SOURCE AI TRPG</small>
           </span>
         </a>
