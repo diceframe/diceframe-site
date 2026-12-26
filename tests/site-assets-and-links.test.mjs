@@ -89,4 +89,9 @@ test("llms.txt freshness date matches SITE_UPDATED and globals.css has no retire
     /^\.demo-page\s*\{/m,
     "retired /demo styles should stay removed from globals.css",
   );
+  assert.doesNotMatch(
+    globalsCss,
+    /--cyan(?:-dark|-bright)?\b|Starsea Codex/,
+    "retired Starsea cyan theme rules should stay removed from globals.css",
+  );
 });
