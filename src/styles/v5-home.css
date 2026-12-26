@@ -147,11 +147,13 @@ body {
   color: #161108;
   font-size: 13.5px;
   font-weight: 700;
+  transition: filter 180ms ease, transform 180ms ease, color 180ms ease;
 }
 
 .header-download:hover {
-  background: linear-gradient(135deg, #ffeaaf 0%, #e9be69 100%);
+  background: linear-gradient(135deg, #f7d996 0%, #dfb25a 100%);
   color: #0e0a04;
+  filter: brightness(1.07);
 }
 
 /* --- 1. Full-Bleed 100vh Cinema Hero --- */
@@ -290,10 +292,13 @@ body {
   background: linear-gradient(135deg, #f9df9f 0%, #e2b45b 62%, #c48e35 100%);
   color: #161006;
   box-shadow: 0 14px 36px -10px rgba(228, 188, 110, 0.62);
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
 }
 
 .button-primary:hover {
-  filter: brightness(1.06);
+  background: linear-gradient(135deg, #f9df9f 0%, #e2b45b 62%, #c48e35 100%);
+  filter: brightness(1.07);
+  box-shadow: 0 18px 42px -10px rgba(228, 188, 110, 0.78);
 }
 
 .button-trailer {
@@ -880,7 +885,9 @@ body {
   line-height: 1.7;
 }
 
-.cite-link {
+.cite-link,
+.feature-card .cite-link,
+.faq-item .cite-link {
   color: var(--cine-gold-bright);
   text-decoration: underline;
   text-decoration-color: rgba(228, 188, 110, 0.4);
@@ -1811,6 +1818,17 @@ body {
   font-family: var(--cine-sans);
 }
 
+.markdown-body h2,
+.markdown-body hr,
+.markdown-body th,
+.markdown-body td {
+  border-color: rgba(180, 138, 66, 0.22);
+}
+
+.markdown-body hr {
+  background: rgba(180, 138, 66, 0.22);
+}
+
 .markdown-body a {
   color: #9c6c1e;
   text-decoration-color: rgba(156, 108, 30, 0.4);
@@ -1820,13 +1838,54 @@ body {
   color: #734c0e;
 }
 
-.docs-outline > span {
+.markdown-body :not(pre) > code {
+  border-radius: 5px;
+  border: 1px solid rgba(180, 138, 66, 0.22);
+  background: rgba(180, 138, 66, 0.12);
+  color: #7c5115;
+}
+
+.markdown-body blockquote {
+  border-left-color: #b4822e;
+  border-radius: 0 10px 10px 0;
+  background: rgba(228, 188, 110, 0.12);
+  color: #54493b;
+}
+
+.markdown-body th {
+  background: rgba(180, 138, 66, 0.12);
+  color: #3b2f1e;
+}
+
+.markdown-body li::marker {
   color: #9b7028;
 }
 
+.docs-outline {
+  border-left-color: rgba(180, 138, 66, 0.24);
+}
+
+.docs-outline > span,
+.docs-outline-mobile summary {
+  color: #9b7028;
+}
+
+.docs-outline a,
+.docs-outline-mobile a {
+  color: #6b6254;
+}
+
 .docs-outline a:hover,
-.docs-outline a:focus-visible {
-  color: #8f6218;
+.docs-outline a:focus-visible,
+.docs-outline-mobile a:hover,
+.docs-outline-mobile a:focus-visible {
+  background: rgba(228, 188, 110, 0.14);
+  color: #7c561a;
+}
+
+.docs-outline .outline-level-3,
+.docs-outline-mobile .outline-level-3 {
+  color: #857a6b;
 }
 
 /* Info Pages (/about, /contact, /privacy, /terms) */
