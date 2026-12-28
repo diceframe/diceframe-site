@@ -32,7 +32,13 @@ export function docsPath(language: SiteLanguage, docId: string): string {
 export const GITHUB_ORG = "https://github.com/diceframe";
 export const GITHUB_REPO_URL = `${GITHUB_ORG}/diceframe`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
+export const GITHUB_ANDROID_REPO_URL = `${GITHUB_ORG}/diceframe-android`;
+export const GITHUB_ANDROID_RELEASES_URL = `${GITHUB_ANDROID_REPO_URL}/releases/latest`;
 export const GITHUB_CONTENT_REPO_URL = `${GITHUB_ORG}/diceframe-content`;
+
+export const DOWNLOAD_WINDOWS_PATH = "/download/windows";
+export const DOWNLOAD_WINDOWS_PORTABLE_PATH = "/download/windows-portable";
+export const DOWNLOAD_ANDROID_PATH = "/download/android";
 
 /** First publication and last substantive content update (ISO 8601 dates). */
 export const SITE_PUBLISHED = "2025-03-01";

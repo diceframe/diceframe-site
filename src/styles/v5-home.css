@@ -1938,3 +1938,34 @@ body {
   color: #161411;
 }
 
+.cta-release-links {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 13.5px;
+}
+
+.cta-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: rgba(247, 245, 240, 0.78);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(228, 188, 110, 0.28);
+  padding-bottom: 1px;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.cta-release-link:hover,
+.cta-release-link:focus-visible {
+  color: var(--cine-gold-bright);
+  border-bottom-color: var(--cine-gold-bright);
+}
+
+.cta-release-sep {
+  color: rgba(247, 245, 240, 0.35);
+}
+

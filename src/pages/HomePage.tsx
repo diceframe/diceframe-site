@@ -8,6 +8,9 @@ import {
   websiteJsonLd,
 } from "~/config/seo";
 import {
+  DOWNLOAD_ANDROID_PATH,
+  DOWNLOAD_WINDOWS_PATH,
+  GITHUB_ANDROID_RELEASES_URL,
   GITHUB_CONTENT_REPO_URL,
   GITHUB_RELEASES_URL,
   docsPath,
@@ -475,16 +478,42 @@ export function HomePage({ content }: { content: HomeContent }) {
             <div className="hero-actions">
               <a
                 className="button button-primary"
-                href={GITHUB_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={DOWNLOAD_WINDOWS_PATH}
               >
                 {content.finalCta.downloadLabel}
-                <ArrowUpRight size={16} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
+              </a>
+              <a
+                className="button button-primary"
+                href={DOWNLOAD_ANDROID_PATH}
+              >
+                {content.finalCta.androidLabel}
+                <ArrowRight size={16} aria-hidden="true" />
               </a>
               <a className="button button-trailer" href={docsPath(language, "docker")}>
                 {content.finalCta.dockerLabel}
                 <ArrowRight size={15} aria-hidden="true" />
+              </a>
+            </div>
+            <div className="cta-release-links">
+              <a
+                className="cta-release-link"
+                href={GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {content.finalCta.githubCoreLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+              <span className="cta-release-sep" aria-hidden="true">·</span>
+              <a
+                className="cta-release-link"
+                href={GITHUB_ANDROID_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {content.finalCta.githubAndroidLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             </div>
           </div>

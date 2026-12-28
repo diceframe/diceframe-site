@@ -85,7 +85,10 @@ export interface HomeContent {
     heading: string;
     body: string;
     downloadLabel: string;
+    androidLabel: string;
     dockerLabel: string;
+    githubCoreLabel: string;
+    githubAndroidLabel: string;
   };
 }
 
@@ -266,9 +269,12 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     finalCta: {
       kicker: "YOUR WORLD. YOUR RULES. YOUR TABLE.",
       heading: "下一场 TRPG 冒险，从你自己的服务器开始。",
-      body: "开源、自托管、可扩展。下载 DiceFrame，把朋友叫到 DiceFrame 一起游戏。",
-      downloadLabel: "下载 Windows 便携版",
+      body: "开源、自托管、可扩展。支持 Windows 桌面版、Android 全量单机版与 Docker 部署。",
+      downloadLabel: "下载 Windows 版",
+      androidLabel: "下载 Android APK",
       dockerLabel: "查看 Docker 部署",
+      githubCoreLabel: "Windows / 便携版 · GitHub Releases",
+      githubAndroidLabel: "Android 全量版 · GitHub Releases",
     },
   },
   en: {
@@ -458,9 +464,12 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     finalCta: {
       kicker: "YOUR WORLD. YOUR RULES. YOUR TABLE.",
       heading: "Your next TRPG adventure starts on your own server.",
-      body: "Open-source, self-hosted, and extensible. Download DiceFrame and bring your friends along.",
+      body: "Open-source, self-hosted, and extensible. Available for Windows desktop, standalone Android, and Docker.",
       downloadLabel: "Download for Windows",
+      androidLabel: "Download Android APK",
       dockerLabel: "Docker deployment",
+      githubCoreLabel: "Windows & Portable · GitHub Releases",
+      githubAndroidLabel: "Android Standalone · GitHub Releases",
     },
   },
 };
