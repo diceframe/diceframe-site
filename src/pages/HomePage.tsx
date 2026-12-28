@@ -21,7 +21,15 @@ import { InlineText } from "~/components/InlineText";
 import { LanguageSuggestion } from "~/components/LanguageSuggestion";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { CopyDockerCommand } from "~/components/home/CopyDockerCommand";
-import { ArrowRight, ArrowUpRight, Check, Play } from "~/components/home/Icons";
+import {
+  AndroidLogo,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  DockerLogo,
+  Play,
+  WindowsLogo,
+} from "~/components/home/Icons";
 import { InteractiveDiceSeal } from "~/components/home/InteractiveDiceCard";
 import { TrailerModal } from "~/components/home/TrailerModal";
 import { WorldGallery } from "~/components/home/WorldGallery";
@@ -477,21 +485,24 @@ export function HomePage({ content }: { content: HomeContent }) {
             <p>{content.finalCta.body}</p>
             <div className="hero-actions">
               <a
-                className="button button-primary"
+                className="button button-primary button-windows"
                 href={DOWNLOAD_WINDOWS_PATH}
               >
-                {content.finalCta.downloadLabel}
-                <ArrowRight size={16} aria-hidden="true" />
+                <WindowsLogo size={16} className="platform-icon" />
+                <span>{content.finalCta.downloadLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </a>
               <a
-                className="button button-primary"
+                className="button button-android"
                 href={DOWNLOAD_ANDROID_PATH}
               >
-                {content.finalCta.androidLabel}
-                <ArrowRight size={16} aria-hidden="true" />
+                <AndroidLogo size={18} className="platform-icon platform-icon-android" />
+                <span>{content.finalCta.androidLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </a>
-              <a className="button button-trailer" href={docsPath(language, "docker")}>
-                {content.finalCta.dockerLabel}
+              <a className="button button-docker" href={docsPath(language, "docker")}>
+                <DockerLogo size={18} className="platform-icon platform-icon-docker" />
+                <span>{content.finalCta.dockerLabel}</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
