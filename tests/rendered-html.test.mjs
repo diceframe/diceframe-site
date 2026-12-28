@@ -194,6 +194,19 @@ test("describes the Android download as full-featured in both languages", async 
   }
 });
 
+test("renders four hero scenes and a localized autoplay control", async () => {
+  for (const [path, pauseLabel] of [
+    ["index.html", "暂停场景轮播"],
+    ["en/index.html", "Pause scene rotation"],
+  ]) {
+    const html = await readFile(new URL(`../dist/client/${path}`, import.meta.url), "utf8");
+    const picker = /class="cine-scene-dots"[^>]*>(.*?)<\/div>/s.exec(html)?.[1] ?? "";
+    assert.equal((picker.match(/aria-pressed=/g) ?? []).length, 4);
+    assert.equal((picker.match(/aria-pressed="true"/g) ?? []).length, 1);
+    assert.ok(picker.includes(`aria-label="${pauseLabel}"`), `missing autoplay control in ${path}`);
+  }
+});
+
 test("permanently redirects legacy /docs?doc= URLs to real routes", async () => {
   const cases = [
     ["/docs", "/docs/guide"],

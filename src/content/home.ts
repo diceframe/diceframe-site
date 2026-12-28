@@ -11,6 +11,7 @@ export interface HomeContent {
   language: SiteLanguage;
   heroTitleLines: HomeSegment[][];
   heroLead: string;
+  heroScenes: { label: string; play: string; pause: string };
   primaryCta: string;
   secondaryCta: string;
   secondaryCtaDocId: string;
@@ -102,6 +103,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     ],
     heroLead:
       "DiceFrame 是一套开源、自托管的 AI 跑团（TRPG）平台，5.0 正式版带来全新 V3 界面、D&D 2024 战术棋盘与战争迷雾、创作工坊与 PDF 模组导入器，支持 DND、COC 与自定义规则。",
+    heroScenes: { label: "切换首屏原画场景", play: "开始场景轮播", pause: "暂停场景轮播" },
     primaryCta: "下载 DiceFrame 5.0",
     secondaryCta: "5 分钟开始第一局",
     secondaryCtaDocId: "guide",
@@ -286,6 +288,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     ],
     heroLead:
       "DiceFrame is an open-source, self-hosted AI TRPG platform. Release 5.0 brings a rebuilt V3 interface, a D&D 2024 tactical battle board with fog of war, Creator Studio, and a PDF module importer for DND, COC, and custom rules.",
+    heroScenes: { label: "Switch hero backdrop artwork", play: "Play scene rotation", pause: "Pause scene rotation" },
     primaryCta: "Download DiceFrame 5.0",
     secondaryCta: "Set up DiceFrame",
     secondaryCtaDocId: "guide",
