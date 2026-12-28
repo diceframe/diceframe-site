@@ -486,7 +486,7 @@ export function HomePage({ content }: { content: HomeContent }) {
             <p>{content.finalCta.body}</p>
             <div className="hero-actions">
               <a
-                className="button button-primary button-windows"
+                className="button button-primary"
                 href={DOWNLOAD_WINDOWS_PATH}
               >
                 <WindowsLogo size={16} className="platform-icon" />

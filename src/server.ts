@@ -128,7 +128,11 @@ export default {
       });
     }
 
-    const downloadResponse = await handleDownloadRedirect(request, url.pathname);
+    const downloadResponse = await handleDownloadRedirect(
+      request,
+      url.pathname,
+      ctx as ExecutionContextLike | undefined,
+    );
     if (downloadResponse) {
       const dlHeaders = new Headers(downloadResponse.headers);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) {

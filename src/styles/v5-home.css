@@ -1938,6 +1938,10 @@ body {
   color: #161411;
 }
 
+.final-cta .hero-actions {
+  justify-content: center;
+}
+
 .cta-release-links {
   margin-top: 18px;
   display: flex;
