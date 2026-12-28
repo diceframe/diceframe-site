@@ -12,6 +12,7 @@ import {
   DOWNLOAD_WINDOWS_PATH,
   GITHUB_ANDROID_RELEASES_URL,
   GITHUB_CONTENT_REPO_URL,
+  GITHUB_MOBILE_RELEASES_URL,
   GITHUB_RELEASES_URL,
   docsPath,
   homePath,
@@ -524,6 +525,16 @@ export function HomePage({ content }: { content: HomeContent }) {
                 rel="noopener noreferrer"
               >
                 {content.finalCta.githubAndroidLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+              <span className="cta-release-sep" aria-hidden="true">·</span>
+              <a
+                className="cta-release-link"
+                href={GITHUB_MOBILE_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {content.finalCta.githubMobileLabel}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             </div>

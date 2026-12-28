@@ -34,6 +34,8 @@ export const GITHUB_REPO_URL = `${GITHUB_ORG}/diceframe`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
 export const GITHUB_ANDROID_REPO_URL = `${GITHUB_ORG}/diceframe-android`;
 export const GITHUB_ANDROID_RELEASES_URL = `${GITHUB_ANDROID_REPO_URL}/releases/latest`;
+export const GITHUB_MOBILE_REPO_URL = `${GITHUB_ORG}/diceframe-mobile`;
+export const GITHUB_MOBILE_RELEASES_URL = `${GITHUB_MOBILE_REPO_URL}/releases/latest`;
 export const GITHUB_CONTENT_REPO_URL = `${GITHUB_ORG}/diceframe-content`;
 
 export const DOWNLOAD_WINDOWS_PATH = "/download/windows";

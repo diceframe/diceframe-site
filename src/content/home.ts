@@ -89,6 +89,7 @@ export interface HomeContent {
     dockerLabel: string;
     githubCoreLabel: string;
     githubAndroidLabel: string;
+    githubMobileLabel: string;
   };
 }
 
@@ -252,7 +253,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
         {
           question: "使用 DiceFrame 需要付费或注册云端服务吗？",
           answer:
-            "不需要。DiceFrame 开源免费，部署在你自己的 Windows、Docker 或 NAS 环境中。模型接口使用你自己的 API Key，存档、配置与密钥都保存在你的设备上。",
+            "不需要。DiceFrame 开源免费，可运行在你自己的 Windows、Android、Docker 或 NAS 环境中。模型接口使用你自己的 API Key，存档、配置与密钥都保存在你的设备上。",
         },
         {
           question: "可以和朋友一起在线跑团吗？",
@@ -275,6 +276,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
       dockerLabel: "查看 Docker 部署",
       githubCoreLabel: "Windows / 便携版 · GitHub Releases",
       githubAndroidLabel: "Android 全量版 · GitHub Releases",
+      githubMobileLabel: "移动端远程客户端 · GitHub Releases",
     },
   },
   en: {
@@ -447,7 +449,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
         {
           question: "Does DiceFrame cost anything or require a cloud account?",
           answer:
-            "No. DiceFrame is free and open source, running on your own Windows, Docker, or NAS environment. Model calls use your own API keys, and saves, settings, and secrets stay on your devices.",
+            "No. DiceFrame is free and open source, running on your own Windows, Android, Docker, or NAS environment. Model calls use your own API keys, and saves, settings, and secrets stay on your devices.",
         },
         {
           question: "Can I play online with friends?",
@@ -470,6 +472,7 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
       dockerLabel: "Docker deployment",
       githubCoreLabel: "Windows & Portable · GitHub Releases",
       githubAndroidLabel: "Android Standalone · GitHub Releases",
+      githubMobileLabel: "Mobile Remote Client · GitHub Releases",
     },
   },
 };
