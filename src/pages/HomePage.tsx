@@ -8,7 +8,11 @@ import {
   websiteJsonLd,
 } from "~/config/seo";
 import {
+  DOWNLOAD_ANDROID_PATH,
+  DOWNLOAD_WINDOWS_PATH,
+  GITHUB_ANDROID_RELEASES_URL,
   GITHUB_CONTENT_REPO_URL,
+  GITHUB_MOBILE_RELEASES_URL,
   GITHUB_RELEASES_URL,
   docsPath,
   homePath,
@@ -18,7 +22,15 @@ import { InlineText } from "~/components/InlineText";
 import { LanguageSuggestion } from "~/components/LanguageSuggestion";
 import { SiteFooter, SiteHeader } from "~/components/SiteChrome";
 import { CopyDockerCommand } from "~/components/home/CopyDockerCommand";
-import { ArrowRight, ArrowUpRight, Check, Play } from "~/components/home/Icons";
+import {
+  AndroidLogo,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  DockerLogo,
+  Play,
+  WindowsLogo,
+} from "~/components/home/Icons";
 import { InteractiveDiceSeal } from "~/components/home/InteractiveDiceCard";
 import { TrailerModal } from "~/components/home/TrailerModal";
 import { WorldGallery } from "~/components/home/WorldGallery";
@@ -475,16 +487,55 @@ export function HomePage({ content }: { content: HomeContent }) {
             <div className="hero-actions">
               <a
                 className="button button-primary"
+                href={DOWNLOAD_WINDOWS_PATH}
+              >
+                <WindowsLogo size={16} className="platform-icon" />
+                <span>{content.finalCta.downloadLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+              <a
+                className="button button-android"
+                href={DOWNLOAD_ANDROID_PATH}
+              >
+                <AndroidLogo size={18} className="platform-icon platform-icon-android" />
+                <span>{content.finalCta.androidLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+              <a className="button button-docker" href={docsPath(language, "docker")}>
+                <DockerLogo size={18} className="platform-icon platform-icon-docker" />
+                <span>{content.finalCta.dockerLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </a>
+            </div>
+            <div className="cta-release-links">
+              <a
+                className="cta-release-link"
                 href={GITHUB_RELEASES_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {content.finalCta.downloadLabel}
-                <ArrowUpRight size={16} aria-hidden="true" />
+                {content.finalCta.githubCoreLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
               </a>
-              <a className="button button-trailer" href={docsPath(language, "docker")}>
-                {content.finalCta.dockerLabel}
-                <ArrowRight size={15} aria-hidden="true" />
+              <span className="cta-release-sep" aria-hidden="true">·</span>
+              <a
+                className="cta-release-link"
+                href={GITHUB_ANDROID_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {content.finalCta.githubAndroidLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+              <span className="cta-release-sep" aria-hidden="true">·</span>
+              <a
+                className="cta-release-link"
+                href={GITHUB_MOBILE_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {content.finalCta.githubMobileLabel}
+                <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             </div>
           </div>

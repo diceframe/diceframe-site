@@ -1,7 +1,6 @@
 import {
   AUTHOR_NAME,
   GITHUB_REPO_URL,
-  GITHUB_RELEASES_URL,
   SITE_UPDATED,
   infoPath,
 } from "~/config/site";
@@ -111,12 +110,9 @@ export function SiteHeader({
           />
           <a
             className="header-download"
-            href={GITHUB_RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={`${homeHref}#download`}
           >
             {copy.download}
-            <span aria-hidden="true">↗</span>
           </a>
         </div>
 

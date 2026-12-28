@@ -184,7 +184,7 @@ export function softwareJsonLd(language: SiteLanguage) {
     "@id": `${SITE_URL}${english ? "/en#source" : "/#source"}`,
     name: "DiceFrame",
     url: absoluteUrl(english ? "/en" : "/"),
-    operatingSystem: "Windows, Linux, Docker, NAS, Web Browser",
+    operatingSystem: "Windows, Android, Linux, Docker, NAS, Web Browser",
     description: english
       ? "A self-hosted TRPG platform connecting an AI GM, multiplayer WebUI, character sheets, lorebooks, dice, state tracking, and chat bots."
       : "连接 AI GM、多人 WebUI、角色卡、世界书、骰子、状态追踪与群聊 Bot 的自托管 TRPG 平台。",

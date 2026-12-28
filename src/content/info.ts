@@ -51,7 +51,7 @@ const zh: Record<InfoPageId, InfoPageContent> = {
         heading: "许可证与数据边界",
         points: [
           "许可证：AGPL-3.0，完全开源。",
-          "部署方式：自托管（Windows、Docker、Linux、NAS），不是托管的 SaaS 服务。",
+          "部署方式：自托管与本地单机（Windows、Android、Docker、Linux、NAS），不是托管的 SaaS 服务。",
           "数据：存档、配置与 API Key 都保存在你自己的设备上，项目方不收集遥测数据。",
           "模型：自带 LLM API Key，请求由你的服务器直接发往所选的模型服务商。",
         ],
@@ -243,7 +243,7 @@ const en: Record<InfoPageId, InfoPageContent> = {
         heading: "License and data boundaries",
         points: [
           "License: AGPL-3.0, fully open source.",
-          "Hosting: self-hosted (Windows, Docker, Linux, NAS). It is not a hosted SaaS.",
+          "Hosting: self-hosted and local-first (Windows, Android, Docker, Linux, NAS). It is not a hosted SaaS.",
           "Data: saves, configuration, and API keys stay on your own machine; the project collects no telemetry.",
           "Models: bring your own LLM API keys; requests go from your server directly to the provider you choose.",
         ],
