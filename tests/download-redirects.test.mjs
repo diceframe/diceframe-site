@@ -49,6 +49,7 @@ test("/download/android resolves latest APK from android-manifest.json with 5-mi
       );
       assert.equal(res.status, 302);
       assert.equal(res.headers.get("location"), expectedApk);
+      assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
       assert.match(res.headers.get("cache-control") ?? "", /max-age=300/);
       for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
         assert.equal(res.headers.get(name), value, name);

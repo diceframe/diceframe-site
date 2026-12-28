@@ -36,6 +36,7 @@ function redirectResponse(targetUrl: string, cached: boolean): Response {
     status: 302,
     headers: {
       location: targetUrl,
+      "x-robots-tag": "noindex, nofollow",
       "cache-control": cached
         ? `public, max-age=${EDGE_CACHE_TTL_SECONDS}, s-maxage=${EDGE_CACHE_TTL_SECONDS}`
         : "no-store",
