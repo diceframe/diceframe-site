@@ -62,6 +62,14 @@ export function Play({ size = 16, className, fill = "none" }: IconProps) {
   );
 }
 
+export function Pause({ size = 16, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <path d="M9 5v14m6-14v14" />
+    </svg>
+  );
+}
+
 export function Terminal({ size = 16, className }: IconProps) {
   return (
     <svg {...baseProps(size, className)}>

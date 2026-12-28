@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   breadcrumbJsonLd,
   faqJsonLd,
@@ -28,6 +28,7 @@ import {
   ArrowUpRight,
   Check,
   DockerLogo,
+  Pause,
   Play,
   WindowsLogo,
 } from "~/components/home/Icons";
@@ -41,6 +42,23 @@ const HERO_SCENES = [
   { id: "cyber", bg: "/scenes/cyberpunk.webp", zh: "霓虹夜城", en: "Neon Alley" },
   { id: "wuxia", bg: "/scenes/wuxia.webp", zh: "云巅楼阁", en: "Cloud Pavilion" },
 ] as const;
+
+const HERO_SCENE_INTERVAL_MS = 7000;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeToReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(REDUCED_MOTION_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function serverPrefersReducedMotion() {
+  return false;
+}
 
 const V5_UPGRADES = {
   zh: [
@@ -61,10 +79,41 @@ export function HomePage({ content }: { content: HomeContent }) {
   const { language } = content;
   const en = language === "en";
   const [heroSceneIdx, setHeroSceneIdx] = useState(0);
+  const [rotateScenes, setRotateScenes] = useState<boolean | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const reducedMotion = useSyncExternalStore(
+    subscribeToReducedMotion,
+    prefersReducedMotion,
+    serverPrefersReducedMotion,
+  );
+  const autoplay = rotateScenes ?? !reducedMotion;
+  const playbackLabel = autoplay ? content.heroScenes.pause : content.heroScenes.play;
 
   const activeScene = HERO_SCENES[heroSceneIdx];
   const upgrades = V5_UPGRADES[language];
+
+  useEffect(() => {
+    if (!autoplay || trailerOpen) return;
+
+    const nextScene = (heroSceneIdx + 1) % HERO_SCENES.length;
+    let timer: number | undefined;
+
+    function scheduleNextScene() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+
+      const nextImage = new Image();
+      nextImage.src = HERO_SCENES[nextScene].bg;
+      timer = window.setTimeout(() => setHeroSceneIdx(nextScene), HERO_SCENE_INTERVAL_MS);
+    }
+
+    scheduleNextScene();
+    document.addEventListener("visibilitychange", scheduleNextScene);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", scheduleNextScene);
+    };
+  }, [autoplay, heroSceneIdx, trailerOpen]);
 
   return (
     // Header and footer sit outside <main> so readers and extractors see the
@@ -157,20 +206,32 @@ export function HomePage({ content }: { content: HomeContent }) {
               <div
                 className="cine-scene-dots"
                 role="group"
-                aria-label={en ? "Switch hero backdrop artwork" : "切换首屏原画场景"}
+                aria-label={content.heroScenes.label}
               >
                 {HERO_SCENES.map((scene, idx) => (
                   <button
                     key={scene.id}
                     type="button"
                     className={idx === heroSceneIdx ? "cine-dot is-active" : "cine-dot"}
-                    onClick={() => setHeroSceneIdx(idx)}
+                    onClick={() => {
+                      setHeroSceneIdx(idx);
+                      setRotateScenes(false);
+                    }}
                     aria-pressed={idx === heroSceneIdx}
                     title={en ? scene.en : scene.zh}
                   >
                     <span>{en ? scene.en : scene.zh}</span>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="cine-dot cine-scene-playback"
+                  onClick={() => setRotateScenes(!autoplay)}
+                  aria-label={playbackLabel}
+                  title={playbackLabel}
+                >
+                  {autoplay ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
+                </button>
               </div>
             </div>
           </div>
