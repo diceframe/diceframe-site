@@ -9,7 +9,6 @@ export interface HomeSegment {
 
 export interface HomeContent {
   language: SiteLanguage;
-  eyebrow: string;
   heroTitleLines: HomeSegment[][];
   heroLead: string;
   primaryCta: string;
@@ -96,7 +95,6 @@ export interface HomeContent {
 export const homeContent: Record<SiteLanguage, HomeContent> = {
   zh: {
     language: "zh",
-    eyebrow: "DICEFRAME 5.0 · 现已正式发布",
     heroTitleLines: [
       [{ text: "和朋友一起" }],
       [{ text: "在 DiceFrame" }],
@@ -270,18 +268,17 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     finalCta: {
       kicker: "YOUR WORLD. YOUR RULES. YOUR TABLE.",
       heading: "下一场 TRPG 冒险，从你自己的服务器开始。",
-      body: "开源、自托管、可扩展。支持 Windows 桌面版、Android 全量单机版与 Docker 部署。",
+      body: "开源、自托管、可扩展。支持 Windows 桌面版、Android 全量功能版与 Docker 部署。",
       downloadLabel: "下载 Windows 版",
       androidLabel: "下载 Android APK",
       dockerLabel: "查看 Docker 部署",
       githubCoreLabel: "Windows / 便携版 · GitHub Releases",
-      githubAndroidLabel: "Android 全量版 · GitHub Releases",
+      githubAndroidLabel: "Android 全量功能版 · GitHub Releases",
       githubMobileLabel: "移动端远程客户端 · GitHub Releases",
     },
   },
   en: {
     language: "en",
-    eyebrow: "DICEFRAME 5.0 · NOW AVAILABLE",
     heroTitleLines: [
       [{ text: "Gather your party." }],
       [{ text: "Set the scene." }],
@@ -466,12 +463,12 @@ export const homeContent: Record<SiteLanguage, HomeContent> = {
     finalCta: {
       kicker: "YOUR WORLD. YOUR RULES. YOUR TABLE.",
       heading: "Your next TRPG adventure starts on your own server.",
-      body: "Open-source, self-hosted, and extensible. Available for Windows desktop, standalone Android, and Docker.",
+      body: "Open-source, self-hosted, and extensible. Available for Windows desktop, as a full-featured Android app, and for Docker.",
       downloadLabel: "Download for Windows",
       androidLabel: "Download Android APK",
       dockerLabel: "Docker deployment",
       githubCoreLabel: "Windows & Portable · GitHub Releases",
-      githubAndroidLabel: "Android Standalone · GitHub Releases",
+      githubAndroidLabel: "Full-Featured Android · GitHub Releases",
       githubMobileLabel: "Mobile Remote Client · GitHub Releases",
     },
   },

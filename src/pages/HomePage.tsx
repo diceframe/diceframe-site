@@ -84,10 +84,6 @@ export function HomePage({ content }: { content: HomeContent }) {
 
           <div className="page-shell cine-hero-layout">
             <div className="hero-copy cine-hero-copy">
-              <div className="eyebrow">
-                <span />
-                {content.eyebrow}
-              </div>
               <h1 className={en ? "english-hero-title" : undefined}>
                 {content.heroTitleLines.map((line, lineIndex) => (
                   <span key={lineIndex}>

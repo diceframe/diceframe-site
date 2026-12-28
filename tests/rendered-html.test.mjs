@@ -174,6 +174,26 @@ test("prerenders the English homepage with language alternates", async () => {
   assert.doesNotMatch(html, /\/en\/demo/i);
 });
 
+test("removes the launch announcement from both homepage heroes", async () => {
+  for (const path of ["index.html", "en/index.html"]) {
+    const html = await readFile(new URL(`../dist/client/${path}`, import.meta.url), "utf8");
+    const hero = html.slice(html.indexOf('id="overview"'), html.indexOf("</section>"));
+    assert.ok(hero.includes("<h1"), `expected a homepage hero in ${path}`);
+    assert.ok(!hero.includes('class="eyebrow"'), `unexpected launch announcement in ${path}`);
+  }
+});
+
+test("describes the Android download as full-featured in both languages", async () => {
+  for (const [path, label] of [
+    ["index.html", "Android 全量功能版"],
+    ["en/index.html", "full-featured Android app"],
+  ]) {
+    const html = await readFile(new URL(`../dist/client/${path}`, import.meta.url), "utf8");
+    assert.ok(html.includes(label), `expected ${label} in ${path}`);
+    assert.ok(html.includes('href="/download/android"'), `expected an Android download in ${path}`);
+  }
+});
+
 test("permanently redirects legacy /docs?doc= URLs to real routes", async () => {
   const cases = [
     ["/docs", "/docs/guide"],

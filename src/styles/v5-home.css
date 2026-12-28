@@ -203,32 +203,6 @@ body {
   padding: 88px 0 64px;
 }
 
-.cine-hero-copy .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-  color: var(--cine-gold-bright);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  margin-bottom: 18px;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72);
-}
-
-.cine-hero-copy .eyebrow span {
-  width: 28px;
-  height: 1.5px;
-  border-radius: 0;
-  background: linear-gradient(90deg, var(--cine-gold-bright), rgba(228, 188, 110, 0.2));
-  box-shadow: none;
-}
-
 .cine-hero-copy h1 {
   margin: 0;
   color: #ffffff;
