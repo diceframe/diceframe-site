@@ -4,6 +4,21 @@ import path from "node:path";
 import test from "node:test";
 import { SITE_UPDATED } from "../src/config/site.ts";
 
+import { resolveLink } from "../src/docs/docLinks.ts";
+
+test("relative help links respect the exact language path, repository and section", () => {
+  const from = "docs/zh/community-store.md";
+  const link = (href, file = from, repo = "diceframe-content") =>
+    resolveLink(href, file, repo, "https://example.org/main");
+  assert.equal(link("plugin-registry.md"), "/docs/plugin-registry");
+  assert.equal(link("deploy.md#linux"), "/docs/docker#linux");
+  assert.equal(link("../en/community-store.md"), "/en/docs/community-store");
+  assert.equal(link("community-store.md", "docs/en/guide.md"), "/en/docs/community-store");
+  assert.equal(link("community-store.md", "docs/zh/guide.md"), "/docs/community-store");
+  assert.equal(link("community-store.md", from, "diceframe"), "https://example.org/main/docs/zh/community-store.md");
+  assert.equal(link("#section"), "#section");
+});
+
 const DIST_CLIENT = new URL("../dist/client/", import.meta.url);
 const CLOUDFLARE_MAX_ASSET_BYTES = 25 * 1024 * 1024; // 25 MiB Workers Static Assets limit
 
