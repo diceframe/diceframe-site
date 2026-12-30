@@ -126,6 +126,18 @@ export const documents: readonly DocDefinition[] = [
     repo: "diceframe-content",
   },
   {
+    id: "community-store",
+    zh: "docs/zh/community-store.md",
+    en: "docs/en/community-store.md",
+    title: { zh: "开设第三方商店", en: "Open a community store" },
+    description: {
+      zh: "生成静态目录、托管内容包，验证订阅与更新",
+      en: "Build and host a static catalog, then test subscriptions and updates",
+    },
+    group: "extend",
+    repo: "diceframe-content",
+  },
+  {
     id: "plugin-registry",
     zh: "docs/zh/plugin-registry.md",
     en: "docs/en/plugin-registry.md",

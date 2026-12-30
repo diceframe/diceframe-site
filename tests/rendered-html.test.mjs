@@ -302,6 +302,20 @@ test("renders the GitHub fallback when the document is unavailable", async () =>
   }
 });
 
+test("community store setup links use the matching public handbook", async () => {
+  const restore = installFetchMock();
+  try {
+    for (const [path, lang] of [["/docs/community-store", "zh"], ["/en/docs/community-store", "en"]]) {
+      const response = await render(path);
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      assert.ok(html.includes(`https://github.com/diceframe/diceframe-content/blob/main/docs/${lang}/community-store.md`));
+    }
+  } finally {
+    restore();
+  }
+});
+
 test("unknown document ids return not found", async () => {
   const restore = installFetchMock();
   try {

@@ -148,6 +148,18 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice-pack-publishing" />
   </url>
   <url>
+    <loc>https://diceframe.com/docs/community-store</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/community-store" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/community-store" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/community-store" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/community-store</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/community-store" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/community-store" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/community-store" />
+  </url>
+  <url>
     <loc>https://diceframe.com/docs/plugin-registry</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/plugin-registry" />
     <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/plugin-registry" />
