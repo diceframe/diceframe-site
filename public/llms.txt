@@ -6,12 +6,13 @@
 
 - Product: DiceFrame — AI TRPG / tabletop RPG campaign platform (AI GM + engine)
 - License: AGPL-3.0, fully open source
-- Hosting model: self-hosted. Users deploy on their own Windows PC, Docker, Linux, or NAS; saves, config, and API keys stay local. It is not a hosted SaaS.
-- Supported rulesets: D&D 2024 / DND 5e (181 core SRD monsters, monster spellcasting, 190+ magic items, tactical grid with Fog of War & lighting), Call of Cthulhu (COC), and freeform custom rules with editable rules, character templates, and world settings
-- Key capabilities: Rebuilt 5.0 V3 interface (light/dark modes, 6 multi-genre skins, UI bundle hot-updates); AI GM narration separated from a validated game-state engine; real-time multiplayer WebUI (SSE) with Table Talk & AI-hosted seats; Creator Studio with visual scene flow canvas & AI co-creator; df-import PDF module importer; lorebook keyword injection, long-campaign history compression, and semantic recall via embeddings; QQ / NapCat group-chat bridge; plugin system & DF Agent
+- Hosting model: self-hosted. Users deploy on their own Windows PC, Android phone, Docker, Linux, or NAS; saves, config, and API keys stay local. It is not a hosted SaaS.
+- Supported rulesets: D&D 2024 / DND 5e (core SRD monsters, monster spellcasting, magic items, 2D tactical grid with Fog of War & lighting), Call of Cthulhu (CoC 7e Lite & Advanced), and freeform custom rules with editable rules, character templates, and world settings
+- Key capabilities: Rebuilt 5.0 V3 interface (light/dark modes, multi-genre skins, UI bundle hot-updates); AI GM narration separated from a validated game-state engine; built-in offline Kokoro multi-voice TTS & ASR; real-time multiplayer WebUI (SSE) with Table Talk, AI-hosted seats & experimental WebRTC Direct Connect; Creator Studio & PDF module importer; lorebook keyword injection, long-campaign history compression, and semantic recall via embeddings; QQ / NapCat group-chat bridge; plugin system, third-party community stores & DF Agent
 - Model access: bring your own LLM API keys
 - Languages: 5 UI languages (Simplified Chinese, English, Japanese, German, Russian); Chinese & English documentation
 - Source code: https://github.com/diceframe/diceframe
+- Android client: https://github.com/diceframe/diceframe-android
 - Documentation sources: https://github.com/diceframe/diceframe-content (docs live in the repositories; the website renders them live)
 - Community: QQ group 1060613588
 - Website: https://diceframe.com (Chinese) · https://diceframe.com/en (English)
@@ -22,30 +23,54 @@
 ## Documentation (中文)
 
 - [用户手册](https://diceframe.com/docs/guide)：开第一局、多人玩法、掷骰、状态与群聊 Bot
+- [安装与多端](https://diceframe.com/docs/install)：Windows、Android、Docker 与源码安装及数据目录
+- [AI 与界面设置](https://diceframe.com/docs/ai-settings)：服务商目录、模型路由、推理强度与 DF Agent 预算
+- [内容、世界书与游玩](https://diceframe.com/docs/content-and-play)：世界、资料册、角色卡、模组导入、战术场景与常见问题
+- [角色对话模式](https://diceframe.com/docs/character-dialogue)：NPC 台词气泡、人物头像管理与重复说话人合并
+- [规则与骰子](https://diceframe.com/docs/rules-and-dice)：D&D 2024、CoC 7e、自定义规则判定与战斗扩展
+- [剧情计划与结团](https://diceframe.com/docs/run-story-and-finale)：自由局剧情计划、CoC 幕间成长、结团与角色带入
+- [恢复与幕间资源](https://diceframe.com/docs/resource-recovery)：短休长休、治疗申请、剧情奖励与幕间恢复
+- [语音与朗读](https://diceframe.com/docs/voice)：内置离线 Kokoro、浏览器/Edge 朗读、GPT-SoVITS 与语音输入
+- [插件与群聊](https://diceframe.com/docs/plugins)：OneBot / QQ 群聊适配器接入、插件安装与隐私边界
+- [玩家直连（实验）](https://diceframe.com/docs/direct-connect)：无需公网服务器的 WebRTC 一次性直连码联机
 - [项目总览](https://diceframe.com/docs/readme)：功能概览、快速开始、数据与项目结构
-- [Docker 部署](https://diceframe.com/docs/docker)：Docker、Linux 与本地启动方式
+- [Docker 部署](https://diceframe.com/docs/docker)：Docker、NAS、Linux 与本地启动方式
 - [独立部署 WebUI](https://diceframe.com/docs/standalone)：静态托管、后端 HTTPS 与跨域配置
-- [应用更新](https://diceframe.com/docs/updater)：主程序与插件的更新流程
+- [应用更新](https://diceframe.com/docs/updater)：主程序、前端热更新与插件的升级与回滚流程
 - [插件开发](https://diceframe.com/docs/plugin-dev)：插件结构、能力、打包与本地测试
-- [发布音色预设](https://diceframe.com/docs/voice-pack-publishing)：授权、打包、本地测试与商店投稿
-- [开设第三方商店](https://diceframe.com/docs/community-store)：生成目录、托管与更新内容包
+- [Content Pack V2](https://diceframe.com/docs/content-pack-v2)：内容包 V2 格式、资源身份、本地化 overlay 与 V1 迁移
+- [开设第三方商店](https://diceframe.com/docs/community-store)：生成静态目录、托管内容包，验证订阅与更新
 - [插件索引与审核](https://diceframe.com/docs/plugin-registry)：插件中心投稿、审核与安全边界
 - [Bot Bridge 核心](https://diceframe.com/docs/bot-bridge)：群聊适配器与 Web 服务之间的接口
+- [发布音色预设（进阶）](https://diceframe.com/docs/voice-pack-publishing)：外部 TTS 与 GPT-SoVITS 音色预设的授权、打包与投稿
 - [发布说明](https://diceframe.com/docs/release-notes)：当前版本变化与历史发布记录
+- [翻译维护](https://diceframe.com/docs/translations)：官方双语与社区多语言翻译的维护与回退规则
 
 ## Documentation (English)
 
-- [User guide](https://diceframe.com/en/docs/guide): first session, multiplayer, dice, state, and chat bots
-- [Project overview](https://diceframe.com/en/docs/readme): features, quick start, plugins, and data privacy
-- [Docker deployment](https://diceframe.com/en/docs/docker): Docker, Linux, and local launch options
-- [Standalone WebUI](https://diceframe.com/en/docs/standalone): static hosting, backend HTTPS, and CORS setup
-- [Application updates](https://diceframe.com/en/docs/updater): updating DiceFrame and its plugins
-- [Plugin development](https://diceframe.com/en/docs/plugin-dev): plugin structure, capabilities, packaging, and local testing
-- [Publish voice presets](https://diceframe.com/en/docs/voice-pack-publishing): licensing, packaging, local tests, and store submission
-- [Open a community store](https://diceframe.com/en/docs/community-store) — build, host and update a content catalog
-- [Plugin registry and review](https://diceframe.com/en/docs/plugin-registry): registry submissions, review, and security boundaries
-- [Bot Bridge core](https://diceframe.com/en/docs/bot-bridge): the interface between chat adapters and the Web service
-- [Release notes](https://diceframe.com/en/docs/release-notes): current changes and previous release history
+- [User guide](https://diceframe.com/en/docs/guide): First session, multiplayer, dice, state, and chat bots
+- [Installation & privacy](https://diceframe.com/en/docs/install): Windows, Android, Docker, source setup, and local data privacy
+- [AI & interface settings](https://diceframe.com/en/docs/ai-settings): Providers, model routing, reasoning effort, and DF Agent budgets
+- [Content, lorebooks & play](https://diceframe.com/en/docs/content-and-play): Worlds, lorebooks, character cards, module imports, tactical boards, and troubleshooting
+- [Character dialogue mode](https://diceframe.com/en/docs/character-dialogue): Speech-bubble narration, character avatars, and duplicate speaker merging
+- [Rules & dice](https://diceframe.com/en/docs/rules-and-dice): D&D 2024, CoC 7e, custom rule adjudication, and combat extensions
+- [Story plans & finales](https://diceframe.com/en/docs/run-story-and-finale): Run story plans, CoC development, finales, and carrying characters forward
+- [Resource recovery](https://diceframe.com/en/docs/resource-recovery): Rests, healing requests, story rewards, and intermission recovery
+- [Voice & narration](https://diceframe.com/en/docs/voice): Built-in offline Kokoro, browser/Edge TTS, GPT-SoVITS, and speech input
+- [Plugins & chat bots](https://diceframe.com/en/docs/plugins): OneBot / QQ chat adapters, plugin management, and privacy boundaries
+- [Player Direct Connect](https://diceframe.com/en/docs/direct-connect): Experimental WebRTC direct multiplayer via one-time link codes
+- [Project overview](https://diceframe.com/en/docs/readme): Features, quick start, plugins, and data privacy
+- [Docker deployment](https://diceframe.com/en/docs/docker): Docker, NAS, Linux, and local launch options
+- [Standalone WebUI](https://diceframe.com/en/docs/standalone): Static hosting, backend HTTPS, and CORS setup
+- [Application updates](https://diceframe.com/en/docs/updater): Updating and rolling back DiceFrame, UI bundles, and plugins
+- [Plugin development](https://diceframe.com/en/docs/plugin-dev): Plugin structure, capabilities, packaging, and local testing
+- [Content Pack V2](https://diceframe.com/en/docs/content-pack-v2): Content Pack V2 format, ResourceRef identity, localization, and V1 migration
+- [Open a community store](https://diceframe.com/en/docs/community-store): Build and host a static catalog, then test subscriptions and updates
+- [Plugin registry and review](https://diceframe.com/en/docs/plugin-registry): Registry submissions, review, and security boundaries
+- [Bot Bridge core](https://diceframe.com/en/docs/bot-bridge): The interface between chat adapters and the Web service
+- [Publish voice presets (advanced)](https://diceframe.com/en/docs/voice-pack-publishing): Licensing, packaging, and submission for external TTS / GPT-SoVITS presets
+- [Release notes](https://diceframe.com/en/docs/release-notes): Current changes and previous release history
+- [Translation policy](https://diceframe.com/en/docs/translations): Official bilingual coverage, community locales, and fallback rules
 
 ## About, contact, and policies
 

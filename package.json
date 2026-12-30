@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "prebuild": "node --experimental-strip-types build/generate-sitemap.ts",
+    "prebuild": "node --experimental-strip-types build/generate-sitemap.ts && node --experimental-strip-types build/generate-llms.ts",
+    "check:doc-links": "node --experimental-strip-types build/check-cross-repo-docs.ts",
     "build": "vite build && tsc --noEmit",
     "preview": "vite preview",
     "deploy:cloudflare": "npm run verify && wrangler deploy",
