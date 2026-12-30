@@ -1,23 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import type { MarkdownModel } from "./markdownOutline";
-import { documents } from "./documents";
+import { normalizeRelativePath, resolveLink } from "./docLinks";
 import { blobRoot, rawRoot } from "./github";
 
 type DocPath = string;
-
-function normalizeRelativePath(path: string, currentPath: DocPath): string {
-  const base = currentPath.includes("/")
-    ? currentPath.slice(0, currentPath.lastIndexOf("/") + 1)
-    : "";
-  const parts = `${base}${path}`.split("/");
-  const resolved: string[] = [];
-  for (const part of parts) {
-    if (!part || part === ".") continue;
-    if (part === "..") resolved.pop();
-    else resolved.push(part);
-  }
-  return resolved.join("/");
-}
 
 function resolveAsset(
   path: string,
@@ -26,31 +12,6 @@ function resolveAsset(
 ): string {
   if (/^(https?:|mailto:|#)/i.test(path)) return path;
   return `${rawRoot(repo)}/${normalizeRelativePath(path, currentPath)}`;
-}
-
-/**
- * Repo-relative doc links become in-site `/docs/{id}` links (or the GitHub
- * blob URL when the target is not a catalogued document).
- */
-function resolveLink(
-  path: string,
-  currentPath: DocPath,
-  repo: string,
-): string {
-  if (/^(https?:|mailto:|#)/i.test(path)) return path;
-  const cleanPath = path.split("#")[0];
-  const known = documents.find(
-    (entry) =>
-      entry.zh.endsWith(cleanPath) ||
-      entry.en.endsWith(cleanPath) ||
-      entry.zh.endsWith(`/${cleanPath}`) ||
-      entry.en.endsWith(`/${cleanPath}`),
-  );
-  if (known) {
-    const lang = known.en.endsWith(cleanPath) ? "en" : "zh";
-    return lang === "en" ? `/en/docs/${known.id}` : `/docs/${known.id}`;
-  }
-  return `${blobRoot(repo)}/${normalizeRelativePath(path, currentPath)}`;
 }
 
 function InlineMarkdown({
@@ -79,7 +40,7 @@ function InlineMarkdown({
           /^\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)$/,
         );
         if (linkedImage) {
-          const href = resolveLink(linkedImage[3], currentPath, repo);
+          const href = resolveLink(linkedImage[3], currentPath, repo, blobRoot(repo));
           const external = href.startsWith("http");
           return (
             <a
@@ -111,7 +72,7 @@ function InlineMarkdown({
         }
         const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
         if (link) {
-          const href = resolveLink(link[2], currentPath, repo);
+          const href = resolveLink(link[2], currentPath, repo, blobRoot(repo));
           const external = href.startsWith("http");
           return (
             <a
