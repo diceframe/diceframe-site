@@ -34,6 +34,29 @@ const CANNED_GUIDE_EN = [
   "",
 ].join("\n");
 
+const CANNED_README_ZH = [
+  "# DiceFrame",
+  "",
+  "## 快速开始",
+  "",
+  "<details>",
+  "<summary>Windows 便携版</summary>",
+  "",
+  "从 [Releases](https://github.com/diceframe/diceframe/releases/latest) 下载便携版。",
+  "",
+  "</details>",
+  "<details>",
+  "<summary>Docker</summary>",
+  "",
+  "```bash",
+  "docker compose up -d",
+  "```",
+  "",
+  "打开 <http://localhost:9876> 开始使用。<script>alert(1)</script>",
+  "",
+  "</details>",
+].join("\n");
+
 /**
  * Serve canned GitHub Markdown for raw.githubusercontent.com so the docs SSR
  * tests are deterministic; everything else hits the real network (nothing
@@ -48,7 +71,9 @@ function installFetchMock() {
         ? CANNED_GUIDE_ZH
         : url.endsWith("/docs/en/guide.md")
           ? CANNED_GUIDE_EN
-          : "";
+          : url.endsWith("/README_zh-CN.md")
+            ? CANNED_README_ZH
+            : "";
       return new Response(body, {
         status: body ? 200 : 404,
         headers: { "content-type": "text/plain; charset=utf-8" },
@@ -281,6 +306,24 @@ test("server-renders the English documentation page", async () => {
       /"isPartOf":\{"@id":"https:\/\/diceframe\.com\/en#website"\}/,
     );
     assert.match(html, /Start your first session/);
+  } finally {
+    restore();
+  }
+});
+
+test("renders GitHub <details>/<summary> blocks and autolinks as real HTML elements", async () => {
+  const restore = installFetchMock();
+  try {
+    const response = await render("/docs/readme");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+
+    assert.match(html, /<details class="md-details">\s*<summary>Windows 便携版<\/summary>/);
+    assert.match(html, /<details class="md-details">\s*<summary>Docker<\/summary>/);
+    assert.match(html, /href="http:\/\/localhost:9876"/);
+    assert.doesNotMatch(html, /node="\[object Object\]"/);
+    assert.doesNotMatch(html, /&lt;details&gt;|&lt;summary&gt;/);
+    assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
   } finally {
     restore();
   }
