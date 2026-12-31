@@ -109,4 +109,9 @@ test("llms.txt freshness date matches SITE_UPDATED and globals.css has no retire
     /--cyan(?:-dark|-bright)?\b|Starsea Codex/,
     "retired Starsea cyan theme rules should stay removed from globals.css",
   );
+  assert.match(
+    globalsCss,
+    /\.docs-sidebar\s*\{[^}]*position:\s*sticky;[^}]*max-height:\s*calc\(100d?vh\s*-\s*\d+px\);[^}]*overflow-y:\s*auto;/s,
+    "desktop .docs-sidebar should scroll independently inside the viewport",
+  );
 });
