@@ -62,13 +62,8 @@ function convertHtmlInline(html: string): string {
     .trim();
 }
 
-/**
- * GitHub README files sometimes ship HTML headings and paragraphs instead of
- * Markdown. Fold that HTML back into Markdown so the lightweight renderer and
- * the outline builder see one consistent format.
- */
-export function normalizeGitHubMarkdown(markdown: string): string {
-  return markdown
+function normalizeSegment(segment: string): string {
+  return segment
     .replace(
       /<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
       (_, level: string, content: string) => {
@@ -80,4 +75,16 @@ export function normalizeGitHubMarkdown(markdown: string): string {
       const paragraph = convertHtmlInline(content);
       return paragraph ? `\n${paragraph}\n` : "\n";
     });
+}
+
+/**
+ * GitHub README files sometimes ship HTML headings and paragraphs instead of
+ * Markdown. Fold that HTML back into Markdown (outside fenced code blocks) so
+ * the renderer and the outline builder see one consistent format.
+ */
+export function normalizeGitHubMarkdown(markdown: string): string {
+  return markdown
+    .split(/(```[\s\S]*?```)/g)
+    .map((part, index) => (index % 2 === 1 ? part : normalizeSegment(part)))
+    .join("");
 }

@@ -57,6 +57,19 @@ function extractCodeLanguage(children: ReactNode): string {
   return match ? match[1] : "";
 }
 
+function isImageOnlyAnchor(node?: {
+  children?: Array<{ type?: string; tagName?: string; value?: string }>;
+}): boolean {
+  const meaningful = (node?.children ?? []).filter(
+    (child) => !(child.type === "text" && !(child.value ?? "").trim()),
+  );
+  return (
+    meaningful.length === 1 &&
+    meaningful[0].type === "element" &&
+    meaningful[0].tagName === "img"
+  );
+}
+
 export function MarkdownDocument({
   model,
   currentPath,
@@ -117,13 +130,11 @@ export function MarkdownDocument({
         </h4>
       );
     },
-    a({ node: _node, href, children, ...props }) {
-      void _node;
+    a({ node, href, children, ...props }) {
       if (!href) return <a {...props}>{children}</a>;
       const resolved = resolveLink(href, currentPath, repo, blobRoot(repo));
       const external = /^https?:\/\//i.test(resolved);
-      const hasOnlyImage =
-        isValidElement(children) && children.type === "img";
+      const hasOnlyImage = isImageOnlyAnchor(node);
       return (
         <a
           {...props}

@@ -37,6 +37,8 @@ const CANNED_GUIDE_EN = [
 const CANNED_README_ZH = [
   "# DiceFrame",
   "",
+  '<p align="center"><a href="https://github.com/diceframe/diceframe/stargazers"><img src="https://img.shields.io/github/stars/diceframe/diceframe" alt="GitHub Stars"></a></p>',
+  "",
   "## 快速开始",
   "",
   "<details>",
@@ -48,8 +50,8 @@ const CANNED_README_ZH = [
   "<details>",
   "<summary>Docker</summary>",
   "",
-  "```bash",
-  "docker compose up -d",
+  "```html",
+  "<p>keep-literal-in-code</p>",
   "```",
   "",
   "打开 <http://localhost:9876> 开始使用。<script>alert(1)</script>",
@@ -318,6 +320,8 @@ test("renders GitHub <details>/<summary> blocks and autolinks as real HTML eleme
     assert.equal(response.status, 200);
     const html = await response.text();
 
+    assert.match(html, /class="md-image-link" href="https:\/\/github\.com\/diceframe\/diceframe\/stargazers"/);
+    assert.match(html, /&lt;p&gt;keep-literal-in-code&lt;\/p&gt;/);
     assert.match(html, /<details class="md-details">\s*<summary>Windows 便携版<\/summary>/);
     assert.match(html, /<details class="md-details">\s*<summary>Docker<\/summary>/);
     assert.match(html, /href="http:\/\/localhost:9876"/);
