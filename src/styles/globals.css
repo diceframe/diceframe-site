@@ -1443,6 +1443,35 @@ summary {
 .docs-sidebar {
   position: sticky;
   top: 102px;
+  max-height: calc(100vh - 126px);
+  max-height: calc(100dvh - 126px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  padding-bottom: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(143, 102, 40, 0.34) transparent;
+}
+
+.docs-sidebar::-webkit-scrollbar,
+.docs-outline::-webkit-scrollbar {
+  width: 6px;
+}
+
+.docs-sidebar::-webkit-scrollbar-track,
+.docs-outline::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.docs-sidebar::-webkit-scrollbar-thumb,
+.docs-outline::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(143, 102, 40, 0.28);
+}
+
+.docs-sidebar::-webkit-scrollbar-thumb:hover,
+.docs-outline::-webkit-scrollbar-thumb:hover {
+  background: rgba(143, 102, 40, 0.48);
 }
 
 .docs-language {
@@ -1663,9 +1692,14 @@ summary {
   position: sticky;
   top: 102px;
   max-height: calc(100vh - 130px);
+  max-height: calc(100dvh - 130px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-left: 16px;
+  padding-right: 6px;
   border-left: 1px solid rgba(180, 138, 66, 0.24);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(143, 102, 40, 0.34) transparent;
 }
 
 .docs-outline > span,
@@ -1723,6 +1757,11 @@ summary {
 
   .docs-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+    padding-right: 0;
+    padding-bottom: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
