@@ -76,6 +76,126 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/guide" />
   </url>
   <url>
+    <loc>https://diceframe.com/docs/install</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/install" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/install" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/install" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/install</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/install" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/install" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/install" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/ai-settings</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/ai-settings" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/ai-settings" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/ai-settings" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/ai-settings</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/ai-settings" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/ai-settings" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/ai-settings" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/content-and-play</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/content-and-play" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/content-and-play" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/content-and-play" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/content-and-play</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/content-and-play" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/content-and-play" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/content-and-play" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/character-dialogue</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/character-dialogue" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/character-dialogue" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/character-dialogue" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/character-dialogue</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/character-dialogue" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/character-dialogue" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/character-dialogue" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/rules-and-dice</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/rules-and-dice" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/rules-and-dice" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/rules-and-dice" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/rules-and-dice</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/rules-and-dice" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/rules-and-dice" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/rules-and-dice" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/run-story-and-finale</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/run-story-and-finale" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/run-story-and-finale" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/run-story-and-finale" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/run-story-and-finale</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/run-story-and-finale" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/run-story-and-finale" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/run-story-and-finale" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/resource-recovery</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/resource-recovery" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/resource-recovery" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/resource-recovery" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/resource-recovery</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/resource-recovery" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/resource-recovery" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/resource-recovery" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/voice</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/voice</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/plugins</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/plugins" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/plugins" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/plugins" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/plugins</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/plugins" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/plugins" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/plugins" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/direct-connect</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/direct-connect" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/direct-connect" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/direct-connect" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/direct-connect</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/direct-connect" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/direct-connect" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/direct-connect" />
+  </url>
+  <url>
     <loc>https://diceframe.com/docs/readme</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/readme" />
     <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/readme" />
@@ -136,16 +256,16 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/plugin-dev" />
   </url>
   <url>
-    <loc>https://diceframe.com/docs/voice-pack-publishing</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice-pack-publishing" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice-pack-publishing" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice-pack-publishing" />
+    <loc>https://diceframe.com/docs/content-pack-v2</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/content-pack-v2" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/content-pack-v2" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/content-pack-v2" />
   </url>
   <url>
-    <loc>https://diceframe.com/en/docs/voice-pack-publishing</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice-pack-publishing" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice-pack-publishing" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice-pack-publishing" />
+    <loc>https://diceframe.com/en/docs/content-pack-v2</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/content-pack-v2" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/content-pack-v2" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/content-pack-v2" />
   </url>
   <url>
     <loc>https://diceframe.com/docs/community-store</loc>
@@ -184,6 +304,18 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/bot-bridge" />
   </url>
   <url>
+    <loc>https://diceframe.com/docs/voice-pack-publishing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice-pack-publishing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice-pack-publishing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice-pack-publishing" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/voice-pack-publishing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/voice-pack-publishing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/voice-pack-publishing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/voice-pack-publishing" />
+  </url>
+  <url>
     <loc>https://diceframe.com/docs/release-notes</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/release-notes" />
     <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/release-notes" />
@@ -194,5 +326,17 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/release-notes" />
     <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/release-notes" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/release-notes" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/docs/translations</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/translations" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/translations" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/translations" />
+  </url>
+  <url>
+    <loc>https://diceframe.com/en/docs/translations</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://diceframe.com/docs/translations" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://diceframe.com/en/docs/translations" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://diceframe.com/docs/translations" />
   </url>
 </urlset>
