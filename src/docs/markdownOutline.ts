@@ -29,6 +29,7 @@ export interface HeadingEntry {
 }
 
 export interface MarkdownModel {
+  markdown: string;
   lines: string[];
   headings: HeadingEntry[];
 }
@@ -37,10 +38,9 @@ export interface MarkdownModel {
  * Normalize one document once, then give the renderer and page outline the
  * same stable, duplicate-safe heading IDs.
  */
-export function createMarkdownModel(markdown: string): MarkdownModel {
-  const lines = normalizeGitHubMarkdown(markdown)
-    .replace(/\r\n/g, "\n")
-    .split("\n");
+export function createMarkdownModel(rawMarkdown: string): MarkdownModel {
+  const markdown = normalizeGitHubMarkdown(rawMarkdown).replace(/\r\n/g, "\n");
+  const lines = markdown.split("\n");
   const counts = new Map<string, number>();
   const headings: HeadingEntry[] = [];
   let inFence = false;
@@ -67,5 +67,5 @@ export function createMarkdownModel(markdown: string): MarkdownModel {
     });
   });
 
-  return { lines, headings };
+  return { markdown, lines, headings };
 }
