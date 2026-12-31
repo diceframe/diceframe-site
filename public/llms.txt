@@ -39,7 +39,7 @@
 - [应用更新](https://diceframe.com/docs/updater)：主程序、前端热更新与插件的升级与回滚流程
 - [插件开发](https://diceframe.com/docs/plugin-dev)：插件结构、能力、打包与本地测试
 - [Content Pack V2](https://diceframe.com/docs/content-pack-v2)：内容包 V2 格式、资源身份、本地化 overlay 与 V1 迁移
-- [开设第三方商店](https://diceframe.com/docs/community-store)：生成静态目录、托管内容包，验证订阅与更新
+- [社区集市架设指南](https://diceframe.com/docs/community-store)：架设静态或互动社区集市，发布内容包并验证订阅与更新
 - [插件索引与审核](https://diceframe.com/docs/plugin-registry)：插件中心投稿、审核与安全边界
 - [Bot Bridge 核心](https://diceframe.com/docs/bot-bridge)：群聊适配器与 Web 服务之间的接口
 - [发布音色预设（进阶）](https://diceframe.com/docs/voice-pack-publishing)：外部 TTS 与 GPT-SoVITS 音色预设的授权、打包与投稿

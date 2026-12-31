@@ -249,9 +249,9 @@ export const documents: readonly DocDefinition[] = [
     id: "community-store",
     zh: "docs/zh/community-store.md",
     en: "docs/en/community-store.md",
-    title: { zh: "开设第三方商店", en: "Open a community store" },
+    title: { zh: "社区集市架设指南", en: "Open a community store" },
     description: {
-      zh: "生成静态目录、托管内容包，验证订阅与更新",
+      zh: "架设静态或互动社区集市，发布内容包并验证订阅与更新",
       en: "Build and host a static catalog, then test subscriptions and updates",
     },
     group: "extend",
