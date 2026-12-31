@@ -159,7 +159,7 @@ export function HomePage({ content }: { content: HomeContent }) {
                   onClick={() => setTrailerOpen(true)}
                 >
                   <Play size={15} fill="currentColor" aria-hidden="true" />
-                  {en ? "Watch 5.0 Trailer" : "观看 5.0 宣传片"}
+                  {en ? "Watch 5.1 Trailer" : "观看 5.1 宣传片"}
                 </button>
                 <a
                   className="cine-inline-link"
@@ -183,8 +183,8 @@ export function HomePage({ content }: { content: HomeContent }) {
                 onClick={() => setTrailerOpen(true)}
                 aria-label={
                   en
-                    ? "Play DiceFrame 5.0 launch video"
-                    : "播放 DiceFrame 5.0 宣传视频"
+                    ? "Play DiceFrame 5.1 launch video"
+                    : "播放 DiceFrame 5.1 宣传视频"
                 }
               >
                 <span
@@ -196,9 +196,9 @@ export function HomePage({ content }: { content: HomeContent }) {
                   <Play size={20} fill="currentColor" />
                 </span>
                 <span className="cine-trailer-meta">
-                  <em>5.0 PREVIEW · 01:22</em>
+                  <em>5.1 LAUNCH · 01:12</em>
                   <strong>
-                    {en ? "DiceFrame 5.0 Launch Video" : "DiceFrame 5.0 宣传视频"}
+                    {en ? "DiceFrame 5.1 Launch Video" : "DiceFrame 5.1 宣传视频"}
                   </strong>
                 </span>
               </button>
